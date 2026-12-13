@@ -1,4 +1,4 @@
-import { Controller, Get, Inject, Module, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Header, Inject, Module, ServiceUnavailableException } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { sql } from 'kysely';
 import { AppointmentsModule } from './appointments/appointments.controller.js';
@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { Public } from './auth/decorators.js';
 import { CoreModule } from './common/core.module.js';
 import { REDIS } from './common/tokens.js';
+import { ENV, type Env } from './config/env.js';
 import { KYSELY, type DB } from './db/db.js';
 import { IngestModule } from './ingest/ingest.module.js';
 import { LeadsModule } from './leads/leads.controller.js';
@@ -32,8 +33,25 @@ class HealthController {
   }
 }
 
+/**
+ * Settings the CRM page reads at start, served as a script (/config.js on the CRM's own host).
+ * The website-form key only identifies the form; the website sends it from the browser too.
+ */
+@Controller('client-config')
+class ClientConfigController {
+  constructor(@Inject(ENV) private readonly env: Env) {}
+
+  @Public()
+  @Get()
+  @Header('content-type', 'text/javascript; charset=utf-8')
+  @Header('cache-control', 'no-store')
+  script() {
+    return `window.B360 = ${JSON.stringify({ siteKey: this.env.WEBSITE_FORM_KEY })};\n`;
+  }
+}
+
 @Module({
   imports: [CoreModule, AuthModule, UsersModule, PropertiesModule, LeadsModule, IngestModule, AppointmentsModule, NotificationsModule, RecordingsModule],
-  controllers: [HealthController],
+  controllers: [HealthController, ClientConfigController],
 })
 export class AppModule {}

@@ -11,6 +11,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node --enable-source-maps dist/src/main.js",
     "start:worker": "node --enable-source-maps dist/src/worker.js",
+    "start:all": "node --enable-source-maps dist/src/serve.js",
     "dev": "npm run build && node --enable-source-maps dist/src/main.js",
     "dev:worker": "npm run build && node --enable-source-maps dist/src/worker.js",
     "migrate": "npm run build && node dist/src/db/migrate.js",
