@@ -29,7 +29,8 @@ What live mode covers:
 - **Simulate website enquiry.** Sends a real form submission through the intake. It is stored, queued, processed by the worker and assigned round-robin. Reusing a phone number merges it into the existing lead.
 - **Sales Team.** Admins add members (each gets an invitation link), edit name, phone, role and "receives leads", send password-reset links, and deactivate or reactivate accounts.
 - **Call recordings.** Tap **Call** in the CRM; when you come back after hanging up, a pop-up asks how the call went and for the phone's recording (mp4, m4a, amr, mp3 and more, from Downloads or the phone's Recordings folder). You can also attach a recording in the call form or on any call in the Calls tab. Play it at 1×, 1.5× or 2×, download it, and read the transcript; clicking a line jumps the audio there.
-- **Follow-ups** and **Properties**.
+- **Properties.** Admins and managers add and edit projects (name, area, type, configuration, starting price in Cr or L, area, possession, status). A new or changed project shows at once in every property drop-down, the lead filters and lead pages; other people's screens pick it up within a minute. Sold-out projects are marked in the drop-downs.
+- **Follow-ups**.
 - **Lead Channels** (admin only). Recent incoming messages and their results, retrying failed ones, and creating API keys for portals and other apps.
 
 ## Offline demo

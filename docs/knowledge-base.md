@@ -263,4 +263,12 @@ Tested in the browser against the test database:
    - **Projects:** `npm run seed` loads the ten website projects, with codes set to the website's project id in capitals.
    - **New look:** the CRM restyled to match the website. Navy `#103492`, Plus Jakarta Sans and Inter, pill buttons, a light sidebar, and the website's logo and app icons.
 
+4d. **Add/edit properties + phone check: 13 Dec 2026.**
+   - **Properties page:** admins and managers get "Add property" and "Edit" buttons. The API endpoints (`POST /v1/properties`, `PATCH /v1/properties/:id`) already existed and now have a test.
+   - **Price input:** typed as "2.8 Cr", "95 L" or plain rupees.
+   - **Code:** filled in from the name. For a website project, use its web id so website enquiries link to it.
+   - **Status:** Sold out is shown on the card and in the drop-downs.
+   - **Across the CRM:** after a save, the property list is reloaded, so drop-downs and filters show the change at once. Other people's screens refresh the list within a minute.
+   - **Phone check:** checked every page and dialog at 360, 375 and 768 px wide. Nothing ran off the screen.
+
 5. Still to build from the roadmap: reports and export, cloud telephony (Path 1), WhatsApp/SMS reminders (needs DLT), and the property website (module A).
