@@ -107,10 +107,10 @@ The website (bridl.vercel.app) sends its three forms to `POST /v1/ingest/website
 ## Salespeople asking to join
 
 - **Request:** on the sign-in page, "Request access" sends name, email, mobile and a password to `POST /v1/auth/signup`. Nothing can sign in yet.
-- **The code:** every active admin gets a 6-digit code by email, in their bell, and under "Waiting to join" on the Sales Team page (`GET /v1/users/signup-requests`).
+- **The code:** every active admin gets a 6-digit code by email, in their bell, and on the admins-only **Requests** page (`GET /v1/users/signup-requests`).
 - **Joining:** the salesperson enters the code (`POST /v1/auth/signup/verify`). That creates a **Sales** account and signs them in.
 - **Limits:** a code lasts 24 hours and allows 5 tries. Admins can reject a request with `DELETE /v1/users/signup-requests/:id`.
-- **Delivery:** for codes to reach admins' inboxes, set `MAIL_PROVIDER=resend` (see below). Until then they are in the API log, the bell and the Sales Team page.
+- **Delivery:** for codes to reach admins' inboxes, set `MAIL_PROVIDER=resend` (see below). Until then they are in the API log, the bell and the Requests page.
   - Without your own domain, Resend only delivers to the email you signed up to Resend with, so sign up with the master admin's address.
 
 ## Call recordings and transcripts
