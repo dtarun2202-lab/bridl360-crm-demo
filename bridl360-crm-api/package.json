@@ -1,0 +1,52 @@
+{
+  "name": "bridl360-crm-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bridl360 CRM backend: lead intake from many channels, pipeline, filtering",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --enable-source-maps dist/src/main.js",
+    "start:worker": "node --enable-source-maps dist/src/worker.js",
+    "dev": "npm run build && node --enable-source-maps dist/src/main.js",
+    "dev:worker": "npm run build && node --enable-source-maps dist/src/worker.js",
+    "migrate": "npm run build && node dist/src/db/migrate.js",
+    "seed": "npm run build && node dist/scripts/seed.js",
+    "create-admin": "npm run build && node dist/scripts/create-admin.js",
+    "db:reset": "npm run build && node dist/scripts/reset-db.js",
+    "seed:bulk": "npm run build && node dist/scripts/seed-bulk.js",
+    "bench": "npm run build && node dist/scripts/bench.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-node": "^12.6.3",
+    "@node-rs/argon2": "^2.2.2",
+    "bullmq": "^6.7.12",
+    "cookie-parser": "^1.4.7",
+    "helmet": "^8.3.0",
+    "ioredis": "^6.1.1",
+    "jose": "^6.2.19",
+    "kysely": "^0.29.9",
+    "libphonenumber-js": "^1.13.18",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "^12.6.3",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "type": "module"
+}

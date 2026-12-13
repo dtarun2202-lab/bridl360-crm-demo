@@ -5,7 +5,7 @@ const NAV = [
   ['appointments', 'Appointments', 'calCheck'], ['calendar', 'Calendar', 'cal'], ['properties', 'Properties', 'building'],
   ['team', 'Sales Team', 'team'], ['reports', 'Reports', 'chart'], ['settings', 'Settings', 'sliders'],
 ];
-const LOGO = `<svg viewBox="0 0 40 32" aria-hidden="true"><path d="M4 17 20 4l16 13" stroke="#f26b1d" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 14.5V28h22V14.5" stroke="#f26b1d" stroke-width="3.4" fill="none" stroke-linejoin="round"/><path d="M27 9V4.5h4.2V12" stroke="#f26b1d" stroke-width="3" fill="none"/><rect x="16.5" y="18" width="7" height="10" rx="1" fill="#f26b1d"/></svg>`;
+const LOGO = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" stroke="currentColor" stroke-width="1.75"/><circle cx="12" cy="12" r="4.5" stroke="var(--brand)" stroke-width="1.75"/><path d="M12 2V5.5M12 18.5V22M2 12H5.5M18.5 12H22" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 
 function parseHash() {
   const h = decodeURIComponent(location.hash.slice(1)) || 'dashboard';
@@ -46,7 +46,7 @@ function renderBell() {
   const n = notifications().length;
   $('#bell').innerHTML = ic('bell') + (n ? `<span class="dot">${n > 9 ? '9+' : n}</span>` : '');
 }
-const NI = { new: ['globe', '#eef4ff', '#2f5bd3'], over: ['alert', '#fef1f1', '#c02626'], due: ['phone', '#fff3ea', '#e05a0e'], visit: ['pin', '#ecfdf3', '#15803d'] };
+const NI = { new: ['globe', '#eef4ff', '#2f5bd3'], over: ['alert', '#fef1f1', '#c02626'], due: ['phone', '#eef2fa', '#103492'], visit: ['pin', '#ecfdf3', '#15803d'] };
 
 /* ---------- Popovers, toasts ---------- */
 function openPop(anchor, html, cls = '') {

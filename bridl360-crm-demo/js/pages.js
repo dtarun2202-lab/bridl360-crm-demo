@@ -262,7 +262,7 @@ function pCalendar() {
     let cells = '';
     for (let i = 0; i < 42; i++) {
       const t = addDays(start, i), ev = on(t), d = new Date(t);
-      cells += `<button class="mc ${d.getMonth() !== first.getMonth() ? 'out' : ''} ${sameDay(t, now) ? 'today' : ''} ${sameDay(t, c.sel) ? 'sel' : ''}" data-act="cal-day" data-t="${t}" aria-label="${fmtDate(t)}, ${ev.length} events"><span class="dn">${d.getDate()}</span>${ev.slice(0, 2).map(evChip).join('')}${ev.length > 2 ? `<span class="more">+${ev.length - 2} more</span>` : ''}<span class="dots">${ev.slice(0, 3).map(a => `<i style="background:${a.type === 'callback' ? '#3b82f6' : a.type === 'virtual' ? '#8b5cf6' : '#f26b1d'}"></i>`).join('')}</span></button>`;
+      cells += `<button class="mc ${d.getMonth() !== first.getMonth() ? 'out' : ''} ${sameDay(t, now) ? 'today' : ''} ${sameDay(t, c.sel) ? 'sel' : ''}" data-act="cal-day" data-t="${t}" aria-label="${fmtDate(t)}, ${ev.length} events"><span class="dn">${d.getDate()}</span>${ev.slice(0, 2).map(evChip).join('')}${ev.length > 2 ? `<span class="more">+${ev.length - 2} more</span>` : ''}<span class="dots">${ev.slice(0, 3).map(a => `<i style="background:${a.type === 'callback' ? '#3b82f6' : a.type === 'virtual' ? '#8b5cf6' : '#103492'}"></i>`).join('')}</span></button>`;
     }
     body = `<div class="month">${WD.map(w => `<div class="dh">${w}</div>`).join('')}${cells}</div>`;
   } else if (c.view === 'week') {

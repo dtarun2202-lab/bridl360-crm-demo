@@ -1,17 +1,40 @@
-# Bridl360 CRM — clickable demo
+# Bridl360 CRM — web app
 
-A front-end-only demo of the CRM described in the SRS. There is no server: all data lives in the browser's local storage.
+The CRM front end. Its look follows the Bridl360 website (bridl.vercel.app): navy `#103492`, Plus Jakarta Sans headings with Inter text, pill-shaped buttons, a light sidebar and the website's logo. The demo's sample projects are the website's ten projects. It runs in two modes:
 
-## Open it
-Double-click `index.html`. It works offline and needs no install. The Plus Jakarta Sans font loads when online; offline it falls back to the system font.
+- **Live** (the default): connected to the real backend in `../bridl360-crm-api`. Sign-in, leads, calls, notes, follow-ups, properties, team and lead channels all come from the API.
+- **Offline demo** (`?demo`): the original clickable demo, with sample data kept in the browser. It still has the appointments calendar, reports and call recording, which move to live mode once their backend is built.
 
-To serve it on your network instead (for example to try it on a phone):
+## Run it live
+
+Start the backend first (see `../bridl360-crm-api/README.md`): Docker, then `npm run dev` and `npm run dev:worker`. Then run:
 
 ```bash
-python3 -m http.server 5180
+node dev-server.mjs
 ```
 
-Then open `http://<your-computer's-IP>:5180`.
+Open http://localhost:5180 and sign in with the account you made with `npm run create-admin` (in `bridl360-crm-api`).
+
+`dev-server.mjs` serves this folder and forwards `/v1` to the API at `API_URL` (default `http://127.0.0.1:4000`). Because the app and the API share one address, the refresh cookie can stay `SameSite=Strict` and no CORS is needed. Production uses the same layout: nginx serves these files and proxies `/v1`.
+
+What live mode covers:
+- **Sign-in.** The access token is kept in memory only. The session resumes from the httpOnly refresh cookie.
+- **Passwords.** "Forgot password?" emails a one-time reset link. Invitation and reset links open a "choose your password" screen that signs the person in. Settings has a change-password form.
+- **Dashboard.** Live counts and the pipeline, the newest leads from every channel, and calls due today.
+- **All Leads.** Status chips, search by phone, email or name, filters, sorting, and cursor paging. Tested against 1,000,000 leads.
+- **Lead page.**
+  - Log a call outcome with notes and the next follow-up.
+  - Change status, mark a deal won or lost, reopen, reassign, edit or delete.
+  - Full history: every channel the person came from, calls, notes and changes.
+- **Simulate website enquiry.** Sends a real form submission through the intake. It is stored, queued, processed by the worker and assigned round-robin. Reusing a phone number merges it into the existing lead.
+- **Sales Team.** Admins add members (each gets an invitation link), edit name, phone, role and "receives leads", send password-reset links, and deactivate or reactivate accounts.
+- **Call recordings.** Tap **Call** in the CRM; when you come back after hanging up, a pop-up asks how the call went and for the phone's recording (mp4, m4a, amr, mp3 and more, from Downloads or the phone's Recordings folder). You can also attach a recording in the call form or on any call in the Calls tab. Play it at 1×, 1.5× or 2×, download it, and read the transcript; clicking a line jumps the audio there.
+- **Follow-ups** and **Properties**.
+- **Lead Channels** (admin only). Recent incoming messages and their results, retrying failed ones, and creating API keys for portals and other apps.
+
+## Offline demo
+
+Double-click `index.html`, or open `http://localhost:5180/?demo` while the dev server runs. It needs no backend.
 
 ## Suggested demo script for the client (about 5 minutes)
 1. **Dashboard:** summary cards, pipeline funnel, today's visits, calls due.

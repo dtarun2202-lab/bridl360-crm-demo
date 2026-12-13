@@ -1,13 +1,18 @@
 /* Fixed reference data + the sample-data generator.
    Sample dates are generated relative to "now" so the demo always looks current. */
 
+// The ten projects on the Bridl360 website (bridl.vercel.app/projects). Prices are "onwards" prices.
 const PROPERTIES = [
-  { id: 'p1', name: 'Kokapet Residency', location: 'Kokapet', type: 'Apartment', bhk: '3 BHK', price: 10000000, area: 1850, possession: 'Ready to move', units: 24, hue: 24, style: 'tower' },
-  { id: 'p2', name: 'Skyline Towers', location: 'Gachibowli', type: 'Apartment', bhk: '2 & 3 BHK', price: 8500000, area: 1450, possession: 'Dec 2027', units: 60, hue: 205, style: 'twin' },
-  { id: 'p3', name: 'Urban Heights', location: 'Kondapur', type: 'Apartment', bhk: '2 BHK', price: 7200000, area: 1200, possession: 'Ready to move', units: 18, hue: 160, style: 'tower' },
-  { id: 'p4', name: 'Elite Residency', location: 'Narsingi', type: 'Villa', bhk: '4 BHK', price: 24000000, area: 3600, possession: 'Ready to move', units: 8, hue: 38, style: 'villa' },
-  { id: 'p5', name: 'Palm Meadows', location: 'Tellapur', type: 'Plot', bhk: '—', price: 6500000, area: 2400, possession: 'Ready for registration', units: 30, hue: 95, style: 'plot' },
-  { id: 'p6', name: 'Tech Park Square', location: 'Financial District', type: 'Commercial', bhk: '—', price: 16000000, area: 2200, possession: 'Jun 2027', units: 12, hue: 215, style: 'glass' },
+  { id: 'p1', code: 'VERANDA-KOKAPET', name: 'The Veranda Residences', builder: 'Prestige Group', location: 'Kokapet', type: 'Apartment', bhk: '3 & 4 BHK', price: 28000000, area: 2150, possession: 'Dec 2028', units: 40, hue: 222, style: 'tower' },
+  { id: 'p2', code: 'CREST-GACHIBOWLI', name: 'Skyline Crest Gachibowli', builder: 'Godrej Properties', location: 'Gachibowli', type: 'Apartment', bhk: '2 & 3 BHK', price: 16500000, area: 1420, possession: 'Ready to move', units: 60, hue: 205, style: 'twin' },
+  { id: 'p3', code: 'CANOPY-KONDAPUR', name: 'The Canopy Residences', builder: 'Aparna Constructions', location: 'Kondapur', type: 'Apartment', bhk: '2 & 3 BHK', price: 14500000, area: 1350, possession: 'Sep 2027', units: 48, hue: 160, style: 'tower' },
+  { id: 'p4', code: 'AURELIA-TELLAPUR', name: 'Aurelia Courtyard Villas', builder: 'Sobha Limited', location: 'Tellapur', type: 'Villa', bhk: '4 & 4+ BHK', price: 49000000, area: 3600, possession: 'Jun 2027', units: 92, hue: 38, style: 'villa' },
+  { id: 'p5', code: 'TERRACES-JUBILEE-HILLS', name: 'The Terraces at Jubilee', builder: 'Brigade Group', location: 'Jubilee Hills', type: 'Apartment', bhk: '4 BHK', price: 74000000, area: 3400, possession: 'Mar 2029', units: 22, hue: 262, style: 'twin' },
+  { id: 'p6', code: 'HORIZON-FINANCIAL-DISTRICT', name: 'One Horizon Financial Hub', builder: 'DLF Limited', location: 'Financial District', type: 'Commercial', bhk: '—', price: 39000000, area: 2500, possession: 'Immediate', units: 30, hue: 215, style: 'glass' },
+  { id: 'p7', code: 'SOVEREIGN-BANJARA-VILLAS', name: 'Sovereign Estate Villas', builder: 'Prestige Group', location: 'Banjara Hills', type: 'Villa', bhk: '4+ BHK', price: 98000000, area: 5200, possession: 'Ready to move', units: 14, hue: 28, style: 'villa' },
+  { id: 'p8', code: 'ATRIUM-MADHAPUR', name: 'HITEC Business Atrium', builder: 'My Home Group', location: 'Madhapur', type: 'Commercial', bhk: '—', price: 24000000, area: 1800, possession: 'Dec 2027', units: 36, hue: 196, style: 'glass' },
+  { id: 'p9', code: 'PAVILION-NARSINGI', name: 'Neopolis Lakefront Villas', builder: 'Lodha Group', location: 'Narsingi', type: 'Villa', bhk: '4 & 4+ BHK', price: 56000000, area: 3900, possession: 'Dec 2028', units: 40, hue: 140, style: 'villa' },
+  { id: 'p10', code: 'NEXUS-GACHIBOWLI-COMM', name: 'Nexus Commerce Park', builder: 'Brigade Group', location: 'Gachibowli', type: 'Commercial', bhk: '—', price: 18500000, area: 1200, possession: 'Jun 2028', units: 50, hue: 188, style: 'glass' },
 ];
 const LOCATIONS = [...new Set(PROPERTIES.map(p => p.location))];
 const PTYPES = ['Apartment', 'Villa', 'Plot', 'Commercial'];
@@ -42,11 +47,12 @@ const APPT_TYPE = {
 };
 const LOST_REASONS = ['Budget mismatch', 'Location not preferred', 'Bought elsewhere', 'Home loan not approved', 'Stopped responding', 'Other'];
 const SOURCES = ['Website enquiry', 'Site-visit form', 'Manual entry', 'Walk-in'];
+// Same budget bands as the website's consultation form.
 const BUDGETS = [
-  { label: 'Under ₹75 L', min: 0, max: 7500000, val: 6500000 },
-  { label: '₹75 L – ₹1 Cr', min: 7500000, max: 10000000, val: 9000000 },
-  { label: '₹1 Cr – ₹2 Cr', min: 10000000, max: 20000000, val: 15000000 },
-  { label: 'Above ₹2 Cr', min: 20000000, max: Infinity, val: 25000000 },
+  { label: 'Under ₹1.3 Cr', min: 0, max: 13000000, val: 12000000 },
+  { label: '₹1.3 Cr – ₹3 Cr', min: 13000000, max: 30000000, val: 20000000 },
+  { label: '₹3 Cr – ₹6 Cr', min: 30000000, max: 60000000, val: 45000000 },
+  { label: '₹6 Cr+', min: 60000000, max: Infinity, val: 75000000 },
 ];
 
 const prop = id => PROPERTIES.find(p => p.id === id) || PROPERTIES[0];
@@ -151,7 +157,7 @@ function seedData(now) {
 
   /* --- The five leads from the reference screens, plus today's visit --- */
   const visitToday = (() => { const d = new Date(now); let h = Math.max(d.getHours() + 2, 11); if (h > 18) return at(1, 10); return at(0, h); })();
-  const rahul = mk({ name: 'Rahul Sharma', phone: '9876543210', propertyId: 'p1', status: 'new', budget: 10000000, assignedTo: 'u1', createdAt: now - 95 * MIN, source: 'Site-visit form', isNew: true, message: 'Looking for 3BHK, budget around 1Cr. Prefers Kokapet.' });
+  const rahul = mk({ name: 'Rahul Sharma', phone: '9876543210', propertyId: 'p1', status: 'new', budget: 28000000, assignedTo: 'u1', createdAt: now - 95 * MIN, source: 'Site-visit form', isNew: true, message: 'Looking for 3BHK, budget around 1Cr. Prefers Kokapet.' });
   const priya = mk({ name: 'Priya Reddy', phone: '9876512340', propertyId: 'p2', status: 'followup', outcome: 'not_picked', assignedTo: 'u2', createdAt: now - 2 * DAY - 3 * HOUR });
   call(priya, Math.min(at(-1, 18, 10), now - HOUR), 'not_picked', 'No answer, rang out.');
   appt(priya, 'callback', at(1, 11), 'scheduled', 'Try again before lunch.', now - 20 * HOUR);
@@ -162,9 +168,9 @@ function seedData(now) {
   call(sneha, Math.min(at(-1, 13, 20), now - HOUR), 'call_later', 'Travelling this week, call on the weekend.', 74);
   appt(sneha, 'callback', at(1, 15), 'scheduled', 'Share the villa brochure on the call.', now - 22 * HOUR);
   const vikram = mk({ name: 'Vikram Rao', phone: '9876566778', propertyId: 'p5', status: 'won', outcome: 'won', assignedTo: 'u2', createdAt: now - 20 * DAY });
-  call(vikram, at(-19, 12, 15), 'interested', 'Wants a corner plot facing east.', 402);
+  call(vikram, at(-19, 12, 15), 'interested', 'Wants an east-facing corner unit on a high floor.', 402);
   appt(vikram, 'site', at(-12, 11), 'done', '', at(-19, 12, 30));
-  Object.assign(vikram, { dealValue: 6450000, closedAt: at(-10, 16) });
+  Object.assign(vikram, { dealValue: 72500000, closedAt: at(-10, 16) });
   const ananya = mk({ name: 'Ananya Iyer', phone: '9849023456', propertyId: 'p1', status: 'appointment', outcome: 'interested', assignedTo: 'u1', createdAt: now - 4 * DAY });
   call(ananya, at(-2, 12, 5), 'interested', 'Discussed the payment plan; wants to visit with family.', 455);
   appt(ananya, 'site', visitToday, 'scheduled', 'Visit with parents. Show the 12th-floor unit.', at(-2, 12, 15));
