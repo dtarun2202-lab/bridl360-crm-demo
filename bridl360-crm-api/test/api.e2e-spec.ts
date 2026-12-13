@@ -118,6 +118,49 @@ describe('lead intake', () => {
     expect(ids.map((i) => i.kind)).toEqual(['phone', 'email', 'whatsapp', 'external']);
   });
 
+  it('takes the three forms on the Bridl360 website', async () => {
+    await ctx.db
+      .insertInto('properties')
+      .values({ code: 'VERANDA-KOKAPET', title: 'The Veranda Residences', location: 'Kokapet', type: 'apartment', price: 28_000_000 })
+      .onConflict((oc) => oc.column('code').doNothing())
+      .execute();
+    // Contact page, step 1 + step 2.
+    const consult = await website({
+      formType: 'consultation', name: 'Anil Kumar', email: 'anil@example.com', countryCode: '+971', phone: '50 123 4567',
+      location: 'Kokapet', budgetRange: '1.3-3', bhk: '3 BHK', propertyType: 'Villas', page: '/contact',
+    });
+    expect(consult.statusCode).toBe(202);
+    // "Get Floor Plans & Direct Builder Price" on a project page.
+    const project = await website({
+      formType: 'project_enquiry', name: 'Sravani', email: 'sravani@example.com', phone: '+91 98765 22222',
+      projectId: 'veranda-kokapet', projectName: 'The Veranda Residences', location: 'Kokapet', page: '/projects/veranda-kokapet',
+    });
+    expect(project.statusCode).toBe(202);
+    // Chat assistant "Request Callback".
+    const callback = await website({ formType: 'callback', name: 'Ravi', phone: '9876522333', message: 'Asked: 3 bhk in kokapet under 3 cr' });
+    expect(callback.statusCode).toBe(202);
+    expect((await website({ name: 'X', phone: '9876522444', budgetRange: '2-4' })).statusCode).toBe(400);
+    await drain(ctx);
+
+    const a = await ctx.db.selectFrom('leads').selectAll().where('phone', '=', '+971501234567').executeTakeFirstOrThrow();
+    expect(a).toMatchObject({ name: 'Anil Kumar', property_type: 'villa', budget: 30_000_000, location: 'Kokapet', first_source: 'website' });
+    const touch = await ctx.db.selectFrom('lead_touches').select(['message', 'meta']).where('lead_id', '=', a.id).executeTakeFirstOrThrow();
+    expect(touch.message).toBe('1-on-1 consultation request: 3 BHK · Villas · ₹1.3 Cr – ₹3 Cr · Kokapet');
+    expect(touch.meta).toMatchObject({ form: 'consultation', bhk: '3 BHK', budgetRange: '1.3-3' });
+
+    const b = await ctx.db
+      .selectFrom('leads')
+      .innerJoin('properties', 'properties.id', 'leads.property_id')
+      .select(['leads.id', 'properties.code'])
+      .where('leads.phone', '=', '+919876522222')
+      .executeTakeFirstOrThrow();
+    expect(b.code).toBe('VERANDA-KOKAPET');
+
+    const c = await ctx.db.selectFrom('leads').select('id').where('phone', '=', '+919876522333').executeTakeFirstOrThrow();
+    const ct = await ctx.db.selectFrom('lead_touches').select('message').where('lead_id', '=', c.id).executeTakeFirstOrThrow();
+    expect(ct.message).toBe('Callback request (chat)\nAsked: 3 bhk in kokapet under 3 cr');
+  });
+
   it('rejects Meta webhooks with a bad signature', async () => {
     expect((await meta(waMessage('919876522222', 'wamid.B1', 'hi'), 'sha256=deadbeef')).statusCode).toBe(401);
   });

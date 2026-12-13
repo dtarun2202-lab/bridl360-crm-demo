@@ -3,6 +3,7 @@ import { Redis } from 'ioredis';
 import { ENV, loadEnv, type Env } from '../config/env.js';
 import { createDb, KYSELY, type DB } from '../db/db.js';
 import { AuditService } from './audit.service.js';
+import { MailerService } from './mailer.service.js';
 import { RateLimiter } from './rate-limit.js';
 import { REDIS } from './tokens.js';
 
@@ -36,8 +37,9 @@ class ConnectionCloser implements OnApplicationShutdown {
     },
     RateLimiter,
     AuditService,
+    MailerService,
     ConnectionCloser,
   ],
-  exports: [ENV, KYSELY, REDIS, RateLimiter, AuditService],
+  exports: [ENV, KYSELY, REDIS, RateLimiter, AuditService, MailerService],
 })
 export class CoreModule {}

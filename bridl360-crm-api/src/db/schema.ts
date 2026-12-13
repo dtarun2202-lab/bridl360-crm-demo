@@ -17,6 +17,19 @@ export type CallOutcome = (typeof CALL_OUTCOMES)[number];
 export type PropertyType = (typeof PROPERTY_TYPES)[number];
 export type UserRole = (typeof USER_ROLES)[number];
 export type IdentityKind = (typeof IDENTITY_KINDS)[number];
+export const APPOINTMENT_TYPES = ['callback', 'site_visit', 'virtual_visit'] as const;
+export const APPOINTMENT_STATUSES = ['scheduled', 'done', 'missed', 'cancelled'] as const;
+export type AppointmentType = (typeof APPOINTMENT_TYPES)[number];
+export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
+export const NOTIFICATION_KINDS = [
+  'appointment_soon', 'appointment_overdue', 'appointment_booked', 'appointment_moved',
+  'appointment_cancelled', 'lead_assigned', 'followup_due',
+] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+export const TRANSCRIPT_STATUSES = ['off', 'pending', 'working', 'done', 'failed'] as const;
+export type TranscriptStatus = (typeof TRANSCRIPT_STATUSES)[number];
+/** One line of a transcript; times are seconds from the start of the recording. */
+export interface TranscriptSegment { start: number; end: number; text: string }
 export type InboundStatus = 'received' | 'processed' | 'duplicate' | 'ignored' | 'failed';
 
 export interface UsersTable {
@@ -29,8 +42,24 @@ export interface UsersTable {
   active: Generated<boolean>;
   receives_leads: Generated<boolean>;
   last_login_at: TsNull;
+  /** When the person last chose their own password; null while an invitation is pending. */
+  password_set_at: TsNull;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+}
+
+export const RESET_PURPOSES = ['reset', 'invite'] as const;
+export type ResetPurpose = (typeof RESET_PURPOSES)[number];
+
+export interface PasswordResetsTable {
+  id: Generated<string>;
+  user_id: string;
+  token_hash: Buffer;
+  purpose: ResetPurpose;
+  expires_at: Ts;
+  used_at: TsNull;
+  created_by: string | null;
+  created_at: Generated<Date>;
 }
 
 export interface RefreshTokensTable {
@@ -129,6 +158,26 @@ export interface LeadTouchesTable {
   created_at: Generated<Date>;
 }
 
+export interface CallRecordingsTable {
+  call_id: number;
+  lead_id: number;
+  storage_key: string;
+  mime: string;
+  size_bytes: number;
+  file_name: string | null;
+  duration_sec: number | null;
+  uploaded_by: string | null;
+  uploaded_at: Generated<Date>;
+  transcript_status: Generated<TranscriptStatus>;
+  transcript_text: string | null;
+  transcript_segments: ColumnType<TranscriptSegment[] | null, string | null | undefined, string | null>;
+  transcript_language: string | null;
+  transcript_error: string | null;
+  transcript_attempts: Generated<number>;
+  transcript_claimed_at: TsNull;
+  transcribed_at: TsNull;
+}
+
 export interface CallLogsTable {
   id: Id;
   lead_id: number;
@@ -146,13 +195,27 @@ export interface AppointmentsTable {
   id: Id;
   lead_id: number;
   user_id: string | null;
-  type: 'callback' | 'site_visit' | 'virtual_visit';
+  type: AppointmentType;
   scheduled_at: Ts;
-  status: Generated<'scheduled' | 'done' | 'missed' | 'cancelled'>;
+  status: Generated<AppointmentStatus>;
   note: string | null;
   reminder_sent_at: TsNull;
+  created_by: string | null;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+}
+
+export interface NotificationsTable {
+  id: Id;
+  user_id: string;
+  kind: NotificationKind;
+  lead_id: number | null;
+  appointment_id: number | null;
+  title: string;
+  body: string | null;
+  dedupe_key: string;
+  created_at: Generated<Date>;
+  read_at: TsNull;
 }
 
 export interface NotesTable {
@@ -210,6 +273,7 @@ export interface AuditLogTable {
 export interface Database {
   users: UsersTable;
   refresh_tokens: RefreshTokensTable;
+  password_resets: PasswordResetsTable;
   properties: PropertiesTable;
   lead_sources: LeadSourcesTable;
   integrations: IntegrationsTable;
@@ -217,7 +281,9 @@ export interface Database {
   lead_identities: LeadIdentitiesTable;
   lead_touches: LeadTouchesTable;
   call_logs: CallLogsTable;
+  call_recordings: CallRecordingsTable;
   appointments: AppointmentsTable;
+  notifications: NotificationsTable;
   notes: NotesTable;
   inbound_events: InboundEventsTable;
   inbound_dedupe: InboundDedupeTable;

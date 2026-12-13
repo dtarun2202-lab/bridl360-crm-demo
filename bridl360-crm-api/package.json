@@ -15,6 +15,8 @@
     "dev:worker": "npm run build && node --enable-source-maps dist/src/worker.js",
     "migrate": "npm run build && node dist/src/db/migrate.js",
     "seed": "npm run build && node dist/scripts/seed.js",
+    "create-admin": "npm run build && node dist/scripts/create-admin.js",
+    "db:reset": "npm run build && node dist/scripts/reset-db.js",
     "seed:bulk": "npm run build && node dist/scripts/seed-bulk.js",
     "bench": "npm run build && node dist/scripts/bench.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",

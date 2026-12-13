@@ -1,17 +1,72 @@
 import { z } from 'zod';
+import type { PropertyType } from '../../db/schema.js';
 import type { Connector, NormalizeResult } from './types.js';
 
-/** What the property website's enquiry and site-visit forms send. */
+/**
+ * Budget buttons on the website's consultation form (bridl.vercel.app/contact).
+ * `budget` is stored as the most the person said they'd spend; "₹6 Cr+" has no top, so its floor is used.
+ */
+export const WEBSITE_BUDGETS = {
+  'under-1.3': { label: 'Under ₹1.3 Cr', amount: 13_000_000 },
+  '1.3-3': { label: '₹1.3 Cr – ₹3 Cr', amount: 30_000_000 },
+  '3-6': { label: '₹3 Cr – ₹6 Cr', amount: 60_000_000 },
+  '6-plus': { label: '₹6 Cr+', amount: 60_000_000 },
+} as const;
+
+const FORM_LABELS = {
+  enquiry: 'Website enquiry',
+  site_visit: 'Site visit request',
+  consultation: '1-on-1 consultation request',
+  project_enquiry: 'Project enquiry',
+  callback: 'Callback request (chat)',
+} as const;
+
+/** The website says "Apartments", "Villas", "Commercial Spaces"; the CRM stores one word. */
+function toPropertyType(v: string | undefined): PropertyType | undefined {
+  const s = v?.toLowerCase() ?? '';
+  if (s.startsWith('apartment') || s === 'flat' || s === 'flats') return 'apartment';
+  if (s.startsWith('villa')) return 'villa';
+  if (s.startsWith('commercial') || s.startsWith('office')) return 'commercial';
+  if (s.startsWith('plot')) return 'plot';
+  if (s.startsWith('independent')) return 'independent_house';
+  return undefined;
+}
+
+const optText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => v || undefined);
+
+/** What the property website's forms send: consultation, project enquiry, chat callback, site visit. */
 export const websiteFormSchema = z.object({
   name: z.string().trim().min(1).max(160),
   phone: z.string().trim().min(6).max(30),
+  /** The website's country-code picker (+91, +1, +44, +971, +65). Added to the number when it has no + of its own. */
+  countryCode: z
+    .string()
+    .trim()
+    .regex(/^\+\d{1,4}$/)
+    .optional(),
   email: z.email().max(254).optional().or(z.literal('').transform(() => undefined)),
   propertyId: z.uuid().optional(),
   propertyCode: z.string().trim().max(30).optional(),
-  message: z.string().trim().max(2000).optional(),
+  /** Website project id, e.g. "veranda-kokapet". Matched to the CRM property with that code. */
+  projectId: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9-]{1,30}$/)
+    .optional(),
+  projectName: optText(160),
+  message: optText(2000),
   budget: z.number().int().nonnegative().max(1e12).optional(),
-  location: z.string().trim().max(120).optional(),
-  formType: z.enum(['enquiry', 'site_visit']).default('enquiry'),
+  budgetRange: z.enum(Object.keys(WEBSITE_BUDGETS) as [keyof typeof WEBSITE_BUDGETS]).optional(),
+  location: optText(120),
+  bhk: optText(20),
+  propertyType: optText(40),
+  formType: z.enum(['enquiry', 'site_visit', 'consultation', 'project_enquiry', 'callback']).default('enquiry'),
   preferredVisitAt: z.coerce.date().optional(),
   /** DPDP Act: the form must have an unticked consent box the person ticked. */
   consent: z.literal(true, { error: 'Consent is required.' }),
@@ -24,6 +79,23 @@ export const websiteFormSchema = z.object({
 });
 export type WebsiteForm = z.infer<typeof websiteFormSchema>;
 
+/** One readable line for the lead's history, e.g. "1-on-1 consultation request: 3 BHK · Villas · ₹1.3 Cr – ₹3 Cr · Kokapet". */
+export function describeWebsiteForm(f: WebsiteForm): string {
+  const what = [
+    f.projectName,
+    f.bhk,
+    f.propertyType,
+    f.budgetRange && WEBSITE_BUDGETS[f.budgetRange].label,
+    f.location,
+  ].filter(Boolean);
+  const head = `${FORM_LABELS[f.formType]}${what.length ? `: ${what.join(' · ')}` : ''}`;
+  return f.message ? `${head}\n${f.message}` : head;
+}
+
+export function websitePhone(f: Pick<WebsiteForm, 'phone' | 'countryCode'>): string {
+  return f.countryCode && !f.phone.startsWith('+') ? `${f.countryCode} ${f.phone}` : f.phone;
+}
+
 export class WebsiteConnector implements Connector {
   readonly sources = ['website', 'site_visit_form'] as const;
 
@@ -34,15 +106,24 @@ export class WebsiteConnector implements Connector {
       lead: {
         source: f.formType === 'site_visit' ? 'site_visit_form' : 'website',
         name: f.name,
-        phone: f.phone,
+        phone: websitePhone(f),
         email: f.email,
         propertyId: f.propertyId,
-        propertyCode: f.propertyCode,
-        message: f.message,
-        budget: f.budget,
+        propertyCode: f.propertyCode ?? f.projectId,
+        propertyType: toPropertyType(f.propertyType),
+        message: describeWebsiteForm(f),
+        budget: f.budget ?? (f.budgetRange ? WEBSITE_BUDGETS[f.budgetRange].amount : undefined),
         location: f.location,
         consent: f.consent,
-        meta: { page: f.page, utm: f.utm, preferredVisitAt: f.preferredVisitAt },
+        meta: {
+          form: f.formType,
+          page: f.page,
+          utm: f.utm,
+          preferredVisitAt: f.preferredVisitAt,
+          bhk: f.bhk,
+          budgetRange: f.budgetRange,
+          projectId: f.projectId,
+        },
       },
     };
   }

@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 // Tests run against real Postgres and Redis (docker compose), in a separate database.
@@ -18,6 +20,8 @@ export default defineConfig({
       META_APP_SECRET: 'meta-test-secret',
       META_VERIFY_TOKEN: 'meta-verify-token',
       CORS_ORIGINS: 'http://localhost:5180',
+      RECORDINGS_DIR: path.join(tmpdir(), 'bridl360-test-recordings'),
+      RECORDING_MAX_MB: '1',
     },
   },
 });

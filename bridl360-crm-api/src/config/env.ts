@@ -16,6 +16,21 @@ const schema = z.object({
   META_VERIFY_TOKEN: z.string().optional(),
   META_PAGE_TOKEN: z.string().optional(),
   META_GRAPH_VERSION: z.string().default('v21.0'),
+  /** Where people open the CRM; used to build password links in emails. */
+  APP_URL: z.url().default('http://localhost:5180'),
+  /** log: print emails to the API log (development). resend: send through resend.com. */
+  MAIL_PROVIDER: z.enum(['log', 'resend']).default('log'),
+  MAIL_FROM: z.string().default('Bridl360 CRM <no-reply@bridl360.local>'),
+  RESEND_API_KEY: z.string().optional(),
+  /** Folder for uploaded call recordings (relative to where the API runs). Back it up with the database. */
+  RECORDINGS_DIR: z.string().min(1).default('storage/recordings'),
+  RECORDING_MAX_MB: z.coerce.number().int().min(1).max(200).default(30),
+  /** Speech-to-text for call recordings. none: recordings are kept without transcripts. */
+  TRANSCRIBE_PROVIDER: z.enum(['none', 'openai']).default('none'),
+  OPENAI_API_KEY: z.string().optional(),
+  TRANSCRIBE_MODEL: z.string().default('whisper-1'),
+  /** ISO 639-1 code such as te, hi or en. Leave empty to let the service detect it per call. */
+  TRANSCRIBE_LANGUAGE: z.string().regex(/^[a-z]{2}$/).optional().or(z.literal('').transform(() => undefined)),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -34,6 +49,15 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (!parsed.success) {
     const problems = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new Error(`Invalid environment: ${problems}`);
+  }
+  if (parsed.data.MAIL_PROVIDER === 'resend' && !parsed.data.RESEND_API_KEY) {
+    throw new Error('Invalid environment: RESEND_API_KEY is required when MAIL_PROVIDER=resend');
+  }
+  if (parsed.data.TRANSCRIBE_PROVIDER === 'openai' && !parsed.data.OPENAI_API_KEY) {
+    throw new Error('Invalid environment: OPENAI_API_KEY is required when TRANSCRIBE_PROVIDER=openai');
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.MAIL_PROVIDER === 'log') {
+    console.warn('MAIL_PROVIDER=log: password emails are only written to the log. Set MAIL_PROVIDER=resend.');
   }
   if (parsed.data.NODE_ENV === 'production' && !parsed.data.META_APP_SECRET) {
     // Not fatal: Meta webhooks are simply rejected until it is set.

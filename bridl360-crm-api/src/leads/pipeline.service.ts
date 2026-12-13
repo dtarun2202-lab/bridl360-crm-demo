@@ -3,6 +3,7 @@ import { sql, type Transaction } from 'kysely';
 import { KYSELY, type DB } from '../db/db.js';
 import type { Database, IdentityKind, PropertyType } from '../db/schema.js';
 import { normalizeEmail, normalizePhone } from '../common/phone.js';
+import { notify } from '../notifications/notify.js';
 
 /** A lead as it arrives from any channel, before matching. */
 export interface IncomingLead {
@@ -114,6 +115,15 @@ export class PipelineService {
       leadId = row.id;
       created = true;
       await this.activity(trx, leadId, input.actorId, 'lead_created', { source: input.source, assignedTo });
+      if (assignedTo) {
+        const src = await trx.selectFrom('lead_sources').select('name').where('key', '=', input.source).executeTakeFirst();
+        await notify(trx, [{
+          userId: assignedTo, actorId: input.actorId, kind: 'lead_assigned', leadId,
+          title: `New lead: ${input.name?.trim() || placeholderName(input.source, phone ?? list[0].value)}`,
+          body: `From ${src?.name ?? input.source}${phone ? ` · ${phone}` : ''}`,
+          dedupeKey: `assigned:${leadId}:${assignedTo}:new`,
+        }]);
+      }
     } else {
       leadId = matches[0].lead_id;
       const lead = await trx
@@ -186,13 +196,14 @@ export class PipelineService {
     return null;
   }
 
-  /** Round-robin over active team members who take leads. */
+  /** Round-robin over active team members who take leads and have finished setting up their account. */
   private async nextAssignee(trx: Trx): Promise<string | null> {
     const team = await trx
       .selectFrom('users')
       .select('id')
       .where('active', '=', true)
       .where('receives_leads', '=', true)
+      .where('password_set_at', 'is not', null)
       .orderBy('created_at')
       .orderBy('id')
       .execute();

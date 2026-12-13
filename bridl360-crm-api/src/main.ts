@@ -22,7 +22,7 @@ export async function createApp(): Promise<NestNodeApplication> {
   app.enableCors({
     origin: env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
     credentials: true,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     maxAge: 600,
   });
   app.enableShutdownHooks();

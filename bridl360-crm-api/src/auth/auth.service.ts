@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { sql } from 'kysely';
 import { ENV, type Env } from '../config/env.js';
 import { KYSELY, type DB } from '../db/db.js';
 import { AuditService } from '../common/audit.service.js';
 import { RateLimiter } from '../common/rate-limit.js';
 import type { AuthUser } from '../common/request.js';
-import { burnPasswordCheck, verifyPassword } from './password.js';
+import { burnPasswordCheck, hashPassword, verifyPassword } from './password.js';
+import { PasswordLinksService } from './password-links.service.js';
 import { hashToken, TokensService } from './tokens.service.js';
 
 interface Client {
@@ -30,6 +31,7 @@ export class AuthService {
     @Inject(TokensService) private readonly tokens: TokensService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
+    @Inject(PasswordLinksService) private readonly links: PasswordLinksService,
   ) {}
 
   async login(email: string, password: string, client: Client): Promise<Session> {
@@ -99,6 +101,99 @@ export class AuthService {
     if (!row) return;
     await this.revokeFamily(row.family_id);
     await this.audit.log({ actorId: row.user_id, action: 'auth.logout', ...client });
+  }
+
+  /**
+   * "Forgot password": emails a one-time link if the address belongs to an active account.
+   * The caller always gets the same answer, so it can't be used to find out who has an account.
+   */
+  async requestReset(email: string, client: Client) {
+    // At most 3 emails an hour per address, so nobody can flood someone's inbox.
+    if (await this.limiter.hit(`reset-mail:${email}`, 3, 3600)) return;
+    const user = await this.db.selectFrom('users').select(['id', 'name', 'email', 'active']).where('email', '=', email).executeTakeFirst();
+    if (!user?.active) {
+      await this.audit.log({ action: 'auth.reset_requested_unknown', ...client, data: { email } });
+      return;
+    }
+    // Not awaited: sending takes time, and a slower answer would reveal that the account exists.
+    void this.links.issue(user, 'reset', null).then(
+      () => this.audit.log({ actorId: user.id, action: 'auth.reset_requested', entity: 'user', entityId: user.id, ...client }),
+      () => undefined,
+    );
+  }
+
+  /** Who a password link is for, so the page can greet them. Null if it is used, expired or unknown. */
+  async checkLink(token: string) {
+    const row = await this.openLink(token);
+    return row ? { name: row.name, email: row.email, purpose: row.purpose } : null;
+  }
+
+  /** Sets a new password from a one-time link, signs out every other device, and signs this one in. */
+  async resetPassword(token: string, password: string, client: Client): Promise<Session> {
+    const hash = await hashPassword(password);
+    const user = await this.db.transaction().execute(async (tx) => {
+      // Claiming the link and using it happen together: a link can't be used twice, even in parallel.
+      const link = await tx
+        .updateTable('password_resets')
+        .set({ used_at: new Date() })
+        .where('token_hash', '=', hashToken(token))
+        .where('used_at', 'is', null)
+        .where('expires_at', '>', new Date())
+        .returning(['user_id', 'purpose'])
+        .executeTakeFirst();
+      if (!link) return null;
+      const u = await tx
+        .updateTable('users')
+        .set({ password_hash: hash, password_set_at: new Date(), updated_at: new Date() })
+        .where('id', '=', link.user_id)
+        .where('active', '=', true)
+        .returning(['id', 'name', 'email', 'role'])
+        .executeTakeFirst();
+      return u ? { ...u, purpose: link.purpose } : null;
+    });
+    if (!user) throw new BadRequestException('This link has expired or was already used. Ask for a new one.');
+    await this.revokeAllForUser(user.id);
+    await this.limiter.reset(`login-fail:${user.email}`);
+    await this.db.updateTable('users').set({ last_login_at: new Date() }).where('id', '=', user.id).execute();
+    await this.audit.log({ actorId: user.id, action: user.purpose === 'invite' ? 'auth.invite_accepted' : 'auth.password_reset', entity: 'user', entityId: user.id, ...client });
+    return this.issue({ id: user.id, role: user.role, name: user.name }, user.email, randomUUID(), client);
+  }
+
+  /** Changes a signed-in user's password. Every other device is signed out; this one gets a new session. */
+  async changePassword(userId: string, current: string, next: string, client: Client): Promise<Session> {
+    const failKey = `pw-change-fail:${userId}`;
+    const wait = await this.limiter.peek(failKey, 5);
+    if (wait > 0) throw new HttpException(`Too many wrong attempts. Try again in ${Math.ceil(wait / 60)} minutes.`, HttpStatus.TOO_MANY_REQUESTS);
+    const user = await this.db.selectFrom('users').select(['id', 'name', 'email', 'role', 'password_hash', 'active']).where('id', '=', userId).executeTakeFirst();
+    if (!user?.active) throw new UnauthorizedException('Sign in required.');
+    if (!(await verifyPassword(user.password_hash, current))) {
+      await this.limiter.hit(failKey, 1_000, 900);
+      await this.audit.log({ actorId: userId, action: 'auth.password_change_failed', entity: 'user', entityId: userId, ...client });
+      throw new BadRequestException('Your current password is not correct.');
+    }
+    if (current === next) throw new BadRequestException('The new password must be different from the current one.');
+    await this.limiter.reset(failKey);
+    await this.db
+      .updateTable('users')
+      .set({ password_hash: await hashPassword(next), password_set_at: new Date(), updated_at: new Date() })
+      .where('id', '=', userId)
+      .execute();
+    await this.revokeAllForUser(userId);
+    await this.db.updateTable('password_resets').set({ used_at: new Date() }).where('user_id', '=', userId).where('used_at', 'is', null).execute();
+    await this.audit.log({ actorId: userId, action: 'auth.password_changed', entity: 'user', entityId: userId, ...client });
+    return this.issue({ id: user.id, role: user.role, name: user.name }, user.email, randomUUID(), client);
+  }
+
+  private openLink(token: string) {
+    return this.db
+      .selectFrom('password_resets as pr')
+      .innerJoin('users as u', 'u.id', 'pr.user_id')
+      .select(['u.name', 'u.email', 'pr.purpose'])
+      .where('pr.token_hash', '=', hashToken(token))
+      .where('pr.used_at', 'is', null)
+      .where('pr.expires_at', '>', new Date())
+      .where('u.active', '=', true)
+      .executeTakeFirst();
   }
 
   /** Signs the user out everywhere (used when a password or role changes). */

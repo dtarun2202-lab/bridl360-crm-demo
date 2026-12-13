@@ -5,9 +5,10 @@ import { KYSELY, type DB } from '../db/db.js';
 import type { LeadStatus } from '../db/schema.js';
 import { AuditService } from '../common/audit.service.js';
 import { escapeLike, normalizeEmail, normalizePhone } from '../common/phone.js';
-import type { AuthUser } from '../common/request.js';
+import { isManager, type AuthUser } from '../common/request.js';
 import { REDIS } from '../common/tokens.js';
 import type { CallBody, CreateLeadBody, ListLeadsQuery, UpdateLeadBody } from './leads.schemas.js';
+import { alertTime, APPOINTMENT_LABEL, notify, type NewNotification } from '../notifications/notify.js';
 import { PipelineService } from './pipeline.service.js';
 
 const SORTS = {
@@ -43,7 +44,6 @@ function decodeCursor(raw: string, type: 'date' | 'number'): Cursor {
   throw new BadRequestException('cursor: invalid or from a different sort order');
 }
 
-const isManager = (u: AuthUser) => u.role === 'admin' || u.role === 'manager';
 
 @Injectable()
 export class LeadsService {
@@ -152,7 +152,7 @@ export class LeadsService {
       .executeTakeFirst();
     // A lead you may not see is reported as not found, so ids can't be probed.
     if (!lead || (!isManager(user) && lead.assigned_to !== user.id)) throw new NotFoundException('Lead not found.');
-    const [identities, sources] = await Promise.all([
+    const [identities, sources, appointments] = await Promise.all([
       this.db.selectFrom('lead_identities').select(['kind', 'value']).where('lead_id', '=', id).execute(),
       this.db
         .selectFrom('lead_touches')
@@ -160,9 +160,17 @@ export class LeadsService {
         .where('lead_id', '=', id)
         .groupBy('source_key')
         .execute(),
+      this.db
+        .selectFrom('appointments as a')
+        .leftJoin('users as u', 'u.id', 'a.user_id')
+        .select(['a.id', 'a.type', 'a.scheduled_at', 'a.status', 'a.note', 'a.user_id', 'u.name as user_name'])
+        .where('a.lead_id', '=', id)
+        .orderBy('a.scheduled_at', 'desc')
+        .limit(20)
+        .execute(),
     ]);
     const { deleted_at: _d, ...rest } = lead;
-    return { ...rest, identities, sources };
+    return { ...rest, identities, sources, appointments };
   }
 
   async create(user: AuthUser, b: CreateLeadBody) {
@@ -234,6 +242,43 @@ export class LeadsService {
       if (Object.keys(changes).length) {
         await trx.insertInto('activities').values({ lead_id: id, actor_id: user.id, type: 'lead_updated', data: JSON.stringify(changes) }).execute();
       }
+      const to = changes.assigned_to?.to as string | null | undefined;
+      if (to) {
+        // Upcoming appointments follow the lead to its new salesperson.
+        const moved = await trx
+          .updateTable('appointments')
+          .set({ user_id: to, updated_at: new Date() })
+          .where('lead_id', '=', id)
+          .where('status', '=', 'scheduled')
+          .where('scheduled_at', '>', new Date())
+          .returning(['id', 'type', 'scheduled_at'])
+          .execute();
+        const name = set.name ?? before.name;
+        const alerts: NewNotification[] = [{
+          userId: to, actorId: user.id, kind: 'lead_assigned', leadId: id,
+          title: `New lead: ${name}`, body: `Assigned to you by ${user.name}.`, dedupeKey: `assigned:${id}:${to}:${Date.now()}`,
+        }];
+        for (const a of moved) {
+          alerts.push({ userId: to, actorId: user.id, kind: 'appointment_booked', leadId: id, appointmentId: a.id,
+            title: `${APPOINTMENT_LABEL[a.type]} with ${name}, ${alertTime(a.scheduled_at)}`, body: 'Came with the lead.',
+            dedupeKey: `booked:${a.id}:${to}:${a.scheduled_at.getTime()}` });
+        }
+        await notify(trx, alerts);
+      }
+      if (closing && before.status !== b.status) {
+        // A won or lost lead needs no more visits.
+        const cancelled = await trx
+          .updateTable('appointments')
+          .set({ status: 'cancelled', updated_at: new Date() })
+          .where('lead_id', '=', id)
+          .where('status', '=', 'scheduled')
+          .returning(['id', 'type', 'scheduled_at', 'user_id'])
+          .execute();
+        for (const a of cancelled) {
+          await trx.insertInto('activities').values({ lead_id: id, actor_id: user.id, type: 'appointment_cancelled',
+            data: JSON.stringify({ appointmentId: a.id, type: a.type, at: a.scheduled_at, userId: a.user_id, reason: `lead ${b.status}` }) }).execute();
+        }
+      }
     });
     if (changes.assigned_to) {
       await this.audit.log({ actorId: user.id, action: 'lead.reassign', entity: 'lead', entityId: id, data: changes.assigned_to });
@@ -293,13 +338,33 @@ export class LeadsService {
     const [activities, notes, calls, touches] = await Promise.all([
       this.db.selectFrom('activities').select(['id', 'type', 'data', 'actor_id', 'created_at']).where('lead_id', '=', id).orderBy('created_at', 'desc').limit(200).execute(),
       this.db.selectFrom('notes').select(['id', 'body', 'user_id', 'created_at']).where('lead_id', '=', id).orderBy('created_at', 'desc').limit(200).execute(),
-      this.db.selectFrom('call_logs').select(['id', 'outcome', 'notes', 'duration_sec', 'provider', 'user_id', 'created_at']).where('lead_id', '=', id).orderBy('created_at', 'desc').limit(200).execute(),
+      this.db
+        .selectFrom('call_logs as c')
+        .leftJoin('call_recordings as r', 'r.call_id', 'c.id')
+        .select(['c.id', 'c.outcome', 'c.notes', 'c.duration_sec', 'c.provider', 'c.user_id', 'c.created_at'])
+        .select([
+          'r.call_id as rec_id', 'r.mime as rec_mime', 'r.size_bytes as rec_size', 'r.file_name as rec_name', 'r.duration_sec as rec_duration',
+          'r.uploaded_by as rec_by', 'r.uploaded_at as rec_at', 'r.transcript_status as rec_tx_status', 'r.transcript_text as rec_tx_text',
+          'r.transcript_segments as rec_tx_segments', 'r.transcript_language as rec_tx_language', 'r.transcript_error as rec_tx_error',
+        ])
+        .where('c.lead_id', '=', id)
+        .orderBy('c.created_at', 'desc')
+        .limit(200)
+        .execute(),
       this.db.selectFrom('lead_touches').select(['id', 'source_key', 'message', 'property_id', 'created_at']).where('lead_id', '=', id).orderBy('created_at', 'desc').limit(200).execute(),
     ]);
     return [
       ...activities.map((a) => ({ kind: 'activity' as const, ...a })),
       ...notes.map((n) => ({ kind: 'note' as const, ...n })),
-      ...calls.map((c) => ({ kind: 'call' as const, ...c })),
+      ...calls.map(({ rec_id, rec_mime, rec_size, rec_name, rec_duration, rec_by, rec_at, rec_tx_status, rec_tx_text, rec_tx_segments, rec_tx_language, rec_tx_error, ...c }) => ({
+        kind: 'call' as const,
+        ...c,
+        recording: rec_id === null ? null : {
+          mime: rec_mime, size_bytes: rec_size, file_name: rec_name, duration_sec: rec_duration, uploaded_by: rec_by, uploaded_at: rec_at,
+          transcript_status: rec_tx_status, transcript_text: rec_tx_text, transcript_segments: rec_tx_segments,
+          transcript_language: rec_tx_language, transcript_error: rec_tx_error,
+        },
+      })),
       ...touches.map((t) => ({ kind: 'enquiry' as const, ...t })),
     ]
       .sort((a, b) => b.created_at.getTime() - a.created_at.getTime())

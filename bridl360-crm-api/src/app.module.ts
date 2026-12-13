@@ -1,6 +1,7 @@
 import { Controller, Get, Inject, Module, ServiceUnavailableException } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { sql } from 'kysely';
+import { AppointmentsModule } from './appointments/appointments.controller.js';
 import { AuthModule } from './auth/auth.module.js';
 import { Public } from './auth/decorators.js';
 import { CoreModule } from './common/core.module.js';
@@ -8,6 +9,8 @@ import { REDIS } from './common/tokens.js';
 import { KYSELY, type DB } from './db/db.js';
 import { IngestModule } from './ingest/ingest.module.js';
 import { LeadsModule } from './leads/leads.controller.js';
+import { RecordingsModule } from './recordings/recordings.controller.js';
+import { NotificationsModule } from './notifications/notifications.controller.js';
 import { PropertiesModule } from './properties/properties.controller.js';
 import { UsersModule } from './users/users.controller.js';
 
@@ -30,7 +33,7 @@ class HealthController {
 }
 
 @Module({
-  imports: [CoreModule, AuthModule, UsersModule, PropertiesModule, LeadsModule, IngestModule],
+  imports: [CoreModule, AuthModule, UsersModule, PropertiesModule, LeadsModule, IngestModule, AppointmentsModule, NotificationsModule, RecordingsModule],
   controllers: [HealthController],
 })
 export class AppModule {}

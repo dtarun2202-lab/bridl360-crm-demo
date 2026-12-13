@@ -37,7 +37,7 @@ export async function boot(): Promise<Ctx> {
   const password = 'Correct-horse-42';
   const hash = await hashPassword(password);
   const mk = async (name: string, email: string, role: 'admin' | 'sales', receives = true) =>
-    (await db.insertInto('users').values({ name, email, role, password_hash: hash, receives_leads: receives }).returning('id').executeTakeFirstOrThrow()).id;
+    (await db.insertInto('users').values({ name, email, role, password_hash: hash, receives_leads: receives, password_set_at: new Date() }).returning('id').executeTakeFirstOrThrow()).id;
   const users = {
     admin: { id: await mk('Admin', 'admin@test.local', 'admin', false), email: 'admin@test.local', password },
     kiran: { id: await mk('Kiran', 'kiran@test.local', 'sales'), email: 'kiran@test.local', password },

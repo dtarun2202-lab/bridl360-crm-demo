@@ -119,7 +119,7 @@ function confetti(cv) {
   const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
   cv.width = r.width * dpr; cv.height = r.height * dpr;
   const c = cv.getContext('2d'); c.scale(dpr, dpr);
-  const cols = ['#f26b1d', '#22c55e', '#3b82f6', '#8b5cf6', '#fbbf24', '#ec4899'];
+  const cols = ['#103492', '#22c55e', '#3b82f6', '#8b5cf6', '#fbbf24', '#ec4899'];
   const parts = Array.from({ length: 110 }, () => ({ x: r.width / 2, y: r.height * .3, vx: (Math.random() - .5) * 11, vy: -Math.random() * 10 - 3, s: 4 + Math.random() * 5, a: Math.random() * 6, va: (Math.random() - .5) * .3, c: cols[Math.floor(Math.random() * cols.length)] }));
   const t0 = performance.now();
   (function frame(t) {

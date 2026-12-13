@@ -44,6 +44,13 @@ Kysely (typed SQL), Zod validation and Vitest.
 
 - Passwords are hashed with argon2id. Accounts lock after 10 failed attempts in
   15 minutes. An unknown email takes the same time to reject as a wrong password.
+- Forgotten passwords are reset through one-time links that expire after 1 hour
+  (7 days for invitations). Only a hash of each link is stored, and the token
+  sits after the `#` so it never reaches server logs. "Forgot password" gives
+  the same answer whether or not the email has an account. Setting or
+  changing a password signs out every other device.
+- New team members get an invitation and choose their own password; admins
+  never see it. Invited people get no leads until they have signed in.
 - Access tokens are 15-minute JWTs. Refresh tokens are opaque, stored only as
   hashes, and kept in an httpOnly, SameSite=Strict cookie. They rotate on every
   use. Reusing an old one revokes the whole login.
@@ -68,20 +75,42 @@ Requires Node 22+ and Docker.
 docker compose up -d          # Postgres + Redis on 127.0.0.1
 cp .env.example .env          # then set JWT_SECRET and WEBSITE_FORM_KEY
 npm install
-npm run seed                  # migrate + admin, 2 sales users, 6 properties, a test API key
+npm run create-admin          # your admin account: asks for name, email, password (hidden)
+npm run seed                  # optional: the six sample properties
 npm run dev                   # API on http://127.0.0.1:4000
 npm run dev:worker            # in a second terminal: processes incoming leads
 ```
 
-`npm run seed` prints the generated passwords and the test API key once. Keep
-them in `.dev-credentials.txt`, which git ignores.
+Then sign in, and add the team from **Sales Team → Add member**. Each person
+gets a link to choose their own password. API keys for portals are created
+under **Lead Channels**.
+
+**Email.** With `MAIL_PROVIDER=log` (the default) password emails are written
+to the API log, and the admin screens show the link so it can be shared by
+hand. To send real emails, create a [Resend](https://resend.com) account,
+verify your domain, and set `MAIL_PROVIDER=resend`, `RESEND_API_KEY`,
+`MAIL_FROM` and `APP_URL` in `.env`.
 
 | Command | What it does |
 |---|---|
 | `npm test` | Unit and end-to-end tests. Uses a throwaway `bridl360_test` database. |
 | `npm run migrate` | Applies new files in `db/migrations/`. |
+| `npm run create-admin` | Creates an admin, or makes an existing account admin with a new password. |
+| `npm run db:reset -- --yes` | Development only: deletes all data (leads, users, keys) and clears Redis. |
 | `npm run seed:bulk [-- N]` | Adds N synthetic leads (default 1,000,000) for load testing. |
 | `npm run bench` | Times the lead filters against the running API. |
+
+## Bridl360 website
+
+The website (bridl.vercel.app) sends its three forms to `POST /v1/ingest/website`; see [`../website-integration/README.md`](../website-integration/README.md) for the ready-made connector and the changes the website needs. `npm run seed` loads the website's ten projects into the property list, with each code set to the website's project id in capitals (`veranda-kokapet` becomes `VERANDA-KOKAPET`), so project-page enquiries are linked to the right project. In production, add the website's address to `CORS_ORIGINS`.
+
+## Call recordings and transcripts
+
+Phones don't let a web page record a call, so the salesperson's phone records it (for example the Google Phone app's call recording) and they attach the file in the CRM after hanging up.
+
+- Files (m4a, mp3, amr, 3gp, aac, ogg, opus, wav, webm, flac; up to `RECORDING_MAX_MB`, default 30) are streamed to `RECORDINGS_DIR` under random names and only served through the API after an access check. **Back this folder up with the database.**
+- Transcripts are made by the worker (every 15 s, two at a time, three tries). Set `TRANSCRIBE_PROVIDER=openai` and `OPENAI_API_KEY` to turn them on; with the default `none`, recordings are kept without transcripts and can be transcribed later with "Try again". OpenAI takes files up to 25 MB. Set `TRANSCRIBE_LANGUAGE` (te, hi, en …) if all calls are in one language.
+- Another speech-to-text service (for example one built for Telugu and Hindi) can be added by implementing `Transcriber` in `src/recordings/transcriber.ts`.
 
 ## Performance
 
@@ -113,15 +142,22 @@ where marked public.
 | Method & path | Who | Purpose |
 |---|---|---|
 | `POST /auth/login` · `/auth/refresh` · `/auth/logout` | public | Sign in, renew, sign out |
+| `POST /auth/forgot` | public | Email a reset link (same answer for unknown emails) |
+| `POST /auth/reset/check` · `POST /auth/reset` | public, link token | Check a link; set the password and sign in |
+| `POST /auth/password` | any | Change your own password |
 | `GET /auth/me` | any | Current user |
-| `GET /users` · `POST /users` · `PATCH /users/:id` | admin to change | Team management |
+| `GET /users` · `POST /users` · `PATCH /users/:id` | admin to change | Team management; `POST` without a password sends an invitation |
+| `POST /users/:id/password-link` | admin | Send a reset link, or re-send an invitation |
 | `GET /properties` · `POST` · `PATCH /:id` | admin/manager to change | Property catalogue |
 | `GET /leads` | any | Filtered, cursor-paged list (see below) |
 | `GET /leads/stats` | any | Counts per status |
 | `GET /leads/:id` · `PATCH /leads/:id` · `DELETE /leads/:id` | delete: admin/manager | One lead |
 | `GET /leads/:id/timeline` | any | Everything that happened to the lead |
 | `POST /leads/:id/notes` · `POST /leads/:id/calls` | any | Log a note or a call outcome |
-| `POST /ingest/website` | public, site key | Website enquiry and site-visit forms |
+| `PUT /calls/:id/recording` | the caller, or a manager | Attach the phone's recording to a call: raw audio body (`Content-Type: audio/…`), optional `X-File-Name` and `X-Duration-Sec`; replaces an earlier one |
+| `GET /calls/:id/recording` · `GET /calls/:id/recording/audio` | who can see the lead | Recording details and transcript · the audio file |
+| `DELETE /calls/:id/recording` · `POST /calls/:id/recording/transcribe` | uploader or manager · any | Delete it · try the transcript again |
+| `POST /ingest/website` | public, site key | The website's consultation, project-enquiry, chat-callback and site-visit forms. Fields and the website-side code: [`../website-integration/`](../website-integration/README.md) |
 | `POST /ingest/webhook` | public, API key | Portals, ad platforms, Zapier, CSV tools; one lead or `{leads: [...]}` (≤500) |
 | `GET` · `POST /ingest/meta` | public, Meta signature | WhatsApp, Instagram and lead-ad webhooks |
 | `GET /integrations` · `POST` · `PATCH /:id` | admin | API keys for each source |

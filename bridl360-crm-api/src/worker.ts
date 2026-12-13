@@ -11,6 +11,10 @@ import { KYSELY, type DB } from './db/db.js';
 import { IngestModule } from './ingest/ingest.module.js';
 import { IngestProcessor } from './ingest/ingest.processor.js';
 import { INGEST_QUEUE, IngestService, type IngestJob } from './ingest/ingest.service.js';
+import { pruneNotifications, runReminders } from './notifications/reminders.js';
+import { RecordingStore } from './recordings/recording-store.js';
+import { makeTranscriber } from './recordings/transcriber.js';
+import { runTranscriptions } from './recordings/transcripts.js';
 
 /**
  * Background process, scaled separately from the API: turns queued inbound
@@ -49,7 +53,21 @@ class IngestWorker implements OnApplicationBootstrap, OnApplicationShutdown {
       const n = await this.ingest.sweep();
       if (n) this.logger.warn(`re-queued ${n} stuck events`);
     });
+    // In-app alerts: appointment reminders, overdue appointments, follow-ups that fell due.
+    this.every(60_000, 'reminders', async () => {
+      await runReminders(this.db);
+    });
+    // Call recordings waiting for a transcript. Off when no speech-to-text service is set.
+    const transcriber = makeTranscriber(this.env);
+    if (transcriber) {
+      const store = new RecordingStore(this.env.RECORDINGS_DIR);
+      this.every(15_000, 'transcripts', async () => {
+        const r = await runTranscriptions(this.db, store, transcriber);
+        if (r.failed) this.logger.warn(`${r.failed} recording(s) could not be transcribed`);
+      });
+    }
     this.every(6 * 3_600_000, 'partitions', async () => {
+      await pruneNotifications(this.db);
       await sql`select ensure_monthly_partitions(t, date_trunc('month', now())::date, 6)
                 from unnest(array['inbound_events', 'activities', 'audit_log']) as t`.execute(this.db);
       await this.db.deleteFrom('inbound_dedupe').where('created_at', '<', new Date(Date.now() - 90 * 86_400_000)).execute();
