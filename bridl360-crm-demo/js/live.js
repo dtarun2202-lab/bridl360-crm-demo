@@ -50,7 +50,10 @@ const propOf = id => LV.props.find(p => p.id === id);
 /** Looks of a property for the illustration: the demo's artwork when the title matches, a neutral one otherwise. */
 function propArt(p) {
   if (!p) return art({ id: 'none', hue: 220, style: 'tower' });
-  return art(PROPERTIES.find(x => x.name === p.title) || { id: p.code, hue: 24, style: 'tower' });
+  const known = PROPERTIES.find(x => x.name === p.title);
+  if (known) return art(known);
+  const hue = [...(p.code || 'X')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  return art({ id: p.code, hue, style: { villa: 'villa', independent_house: 'villa', commercial: 'glass', plot: 'plot' }[p.type] || 'tower' });
 }
 const CHIPS = [['all', 'All', null], ['new', 'New', 'new'], ['followup', 'Follow-up', 'contacted,followup,postponed'], ['appointment', 'Appointment', 'appointment'], ['won', 'Won', 'won'], ['lost', 'Lost', 'lost']];
 const chipCount = (stats, v) => { const c = CHIPS.find(x => x[0] === v); return c[2] ? c[2].split(',').reduce((s, k) => s + (stats.byStatus[k] || 0), 0) : stats.total; };
@@ -80,6 +83,8 @@ async function render() {
   if (changed) { window.scrollTo(0, 0); document.body.classList.remove('nav-open'); closePop(); }
   const mySeq = ++LV.seq;
   if (changed) $('#main').innerHTML = '<p class="muted">Loading…</p>';
+  // Projects added or edited by someone else reach this screen within a minute.
+  if (changed && Date.now() - (LV.propsAt || 0) > 60_000) { LV.propsAt = Date.now(); API.get('/v1/properties').then(p => { LV.props = p; }).catch(() => {}); }
   try {
     const html = await PAGES_LIVE[r](param);
     if (mySeq === LV.seq) $('#main').innerHTML = html;
@@ -237,7 +242,7 @@ async function pLeads() {
       <select class="inp" data-ch="lf" data-k="sort" style="height:34px;width:auto;font-size:13px" aria-label="Sort">${opts([['newest', 'Newest first'], ['oldest', 'Oldest first'], ['updated', 'Recently updated'], ['score', 'Highest score'], ['next_action', 'Next follow-up']], f.sort)}</select>
       <button class="btn out sm" data-act="toggle-filter">${ic('filter')}Filter${nActive ? ` (${nActive})` : ''}${ic(f.fopen ? 'chevU' : 'chevD')}</button></div></div>
     ${f.fopen ? `<div class="fpanel">
-      <label class="field"><span>Property</span><select class="inp" data-ch="lf" data-k="propertyId">${opts(LV.props.map(p => [p.id, p.title]), f.propertyId, 'All properties')}</select></label>
+      <label class="field"><span>Property</span><select class="inp" data-ch="lf" data-k="propertyId">${opts(LV.props.map(p => [p.id, propLabel(p)]), f.propertyId, 'All properties')}</select></label>
       ${isMgr() ? `<label class="field"><span>Salesperson</span><select class="inp" data-ch="lf" data-k="assignedTo">${opts([['unassigned', 'Unassigned'], ...LV.users.filter(u => u.role === 'sales').map(u => [u.id, u.name])], f.assignedTo, 'Everyone')}</select></label>` : ''}
       <label class="field"><span>Source</span><select class="inp" data-ch="lf" data-k="source">${opts(Object.entries(SRC), f.source, 'All sources')}</select></label>
       <label class="field"><span>Enquiry date</span><select class="inp" data-ch="lf" data-k="range">${opts([['1', 'Last 24 hours'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']], f.range, 'Any time')}</select></label>
@@ -381,13 +386,43 @@ function fuRow(l, now) {
 }
 
 /* ---------- Properties, team ---------- */
+const PTYPE = { apartment: 'Apartment', villa: 'Villa', independent_house: 'Independent house', plot: 'Plot', commercial: 'Commercial' };
+const PSTATUS = { available: ['Available', 'b-green'], upcoming: ['Upcoming', 'b-blue'], sold_out: ['Sold out', 'b-gray'] };
+/** Shown in property drop-downs everywhere, so a sold-out project is easy to spot. */
+const propLabel = p => `${p.title} · ${p.location}${p.status === 'sold_out' ? ' (sold out)' : ''}`;
 async function pProperties() {
   LV.props = await API.get('/v1/properties');
-  return ph('Properties', `${LV.props.length} projects in the catalogue`) +
-  `<div class="pgrid">${LV.props.map(p => `<article class="card pcard"><div class="pa">${propArt(p)}<span class="b ${/Ready/i.test(p.possession || '') ? 'b-green' : 'b-amber'}">${esc(p.possession || p.status)}</span></div>
+  const can = isMgr();
+  return ph('Properties', `${LV.props.length} projects in the catalogue`, can ? `<button class="btn pri" data-act="add-prop">${ic('plus')}Add property</button>` : '') +
+  (LV.props.length ? '' : `<div class="card">${empty('building', 'No properties yet', can ? 'Add your first project with “Add property”.' : 'Your manager adds the projects you sell.')}</div>`) +
+  `<div class="pgrid">${LV.props.map(p => `<article class="card pcard"><div class="pa">${propArt(p)}<span class="b ${p.status === 'sold_out' ? 'b-gray' : /Ready|Immediate/i.test(p.possession || '') ? 'b-green' : 'b-amber'}">${esc(p.status === 'sold_out' ? 'Sold out' : p.possession || PSTATUS[p.status][0])}</span></div>
     <div class="pb"><h3 style="font-size:17px">${esc(p.title)}</h3><div class="small muted" style="display:flex;gap:4px;align-items:center">${ic('pin')}${esc(p.location)}, ${esc(p.city)}</div>
-    <div class="price">${inrShort(p.price)}</div><div class="specs"><span>${esc(p.type.replace('_', ' '))}</span>${p.bhk ? `<span>${esc(p.bhk)}</span>` : ''}${p.area_sqft ? `<span>${num(p.area_sqft)} sq ft</span>` : ''}<span>Code ${esc(p.code)}</span></div>
-    <button class="btn out sm" data-act="prop-leads" data-id="${p.id}">View leads ${ic('arrowR')}</button></div></article>`).join('')}</div>`;
+    <div class="price">${inrShort(p.price)}</div><div class="specs"><span>${esc(PTYPE[p.type] || p.type)}</span>${p.bhk ? `<span>${esc(p.bhk)}</span>` : ''}${p.area_sqft ? `<span>${num(p.area_sqft)} sq ft</span>` : ''}<span>Code ${esc(p.code)}</span></div>
+    <div class="mrow"><button class="btn out sm" data-act="prop-leads" data-id="${p.id}">View leads ${ic('arrowR')}</button>${can ? `<button class="btn out sm" data-act="edit-prop" data-id="${p.id}">${ic('edit')}Edit</button>` : ''}</div></div></article>`).join('')}</div>`;
+}
+/** "2.8 Cr", "95 L", "95 lakh" or plain rupees. */
+function parsePrice(v) {
+  const m = String(v).replace(/[,₹\s]/g, '').toLowerCase().match(/^(\d+(?:\.\d+)?)(cr|crore|crores|l|lac|lakh|lakhs)?$/);
+  if (!m) return NaN;
+  return Math.round(Number(m[1]) * (m[2]?.startsWith('c') ? 1e7 : m[2] ? 1e5 : 1));
+}
+const codeFrom = t => t.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
+function mProperty(P) {
+  LV.editing = P || null;
+  const v = (k, d = '') => esc(P?.[k] ?? d);
+  openModal(`${head(P ? `Edit ${esc(P.title)}` : 'Add a property')}<form data-form="prop" novalidate><div class="dlg-b fcol">
+    <label class="field"><span>Project name <i>*</i></span><input class="inp" name="title" value="${v('title')}" maxlength="160" data-in="prop-title" placeholder="e.g. The Veranda Residences" autofocus></label>
+    <div class="frow"><label class="field"><span>Area / locality <i>*</i></span><input class="inp" name="location" value="${v('location')}" maxlength="120" list="prop-locs" placeholder="e.g. Kokapet"></label>
+    <label class="field"><span>City</span><input class="inp" name="city" value="${v('city', 'Hyderabad')}" maxlength="80"></label></div>
+    <datalist id="prop-locs">${[...new Set(LV.props.map(p => p.location))].map(l => `<option value="${esc(l)}">`).join('')}</datalist>
+    <div class="frow"><label class="field"><span>Type <i>*</i></span><select class="inp" name="type">${opts(Object.entries(PTYPE), P?.type || 'apartment')}</select></label>
+    <label class="field"><span>Configuration</span><input class="inp" name="bhk" value="${v('bhk')}" maxlength="40" placeholder="e.g. 3 & 4 BHK"></label></div>
+    <div class="frow"><label class="field"><span>Starting price <i>*</i></span><input class="inp" name="price" inputmode="decimal" value="${P ? esc(inrShort(P.price).replace('₹', '')) : ''}" placeholder="e.g. 2.8 Cr or 95 L" data-in="prop-price"><small class="muted" id="prop-price-hint">${P ? `= ₹${num(P.price)}` : 'Type in crore (Cr) or lakh (L)'}</small></label>
+    <label class="field"><span>Area (sq ft)</span><input class="inp" name="area" inputmode="numeric" value="${v('area_sqft')}" placeholder="Smallest unit, e.g. 1350"></label></div>
+    <div class="frow"><label class="field"><span>Possession</span><input class="inp" name="possession" value="${v('possession')}" maxlength="80" placeholder="e.g. Dec 2028 or Ready to move"></label>
+    <label class="field"><span>Status</span><select class="inp" name="status">${opts(Object.entries(PSTATUS).map(([k, [l]]) => [k, l]), P?.status || 'available')}</select></label></div>
+    <label class="field"><span>Code <i>*</i></span><input class="inp" name="code" value="${v('code')}" maxlength="30" ${P ? '' : 'data-auto="1"'} placeholder="Filled in from the name"><small class="muted">Short reference for forms and portals. For a website project, use its id from the web address, e.g. veranda-kokapet.</small></label>
+  </div><div class="dlg-f"><button type="button" class="btn out" data-act="close-modal">Cancel</button><button class="btn pri">${ic('check')}${P ? 'Save changes' : 'Add property'}</button></div></form>`);
 }
 async function pTeam() {
   LV.users = await API.get('/v1/users');
@@ -486,7 +521,7 @@ function mLead(L) {
     <div class="frow"><label class="field"><span>Full name <i>*</i></span><input class="inp" name="name" value="${esc(L?.name || '')}" autofocus></label>
     <label class="field"><span>Phone</span><input class="inp" name="phone" inputmode="tel" value="${esc(L?.phone || '')}" placeholder="98xxx xxxxx"></label></div>
     <label class="field"><span>Email</span><input class="inp" name="email" type="email" value="${esc(L?.email || '')}"></label>
-    <div class="frow"><label class="field"><span>Interested in</span><select class="inp" name="propertyId">${opts(LV.props.map(p => [p.id, p.title]), L?.property_id || '', 'Not sure yet')}</select></label>
+    <div class="frow"><label class="field"><span>Interested in</span><select class="inp" name="propertyId">${opts(LV.props.map(p => [p.id, propLabel(p)]), L?.property_id || '', 'Not sure yet')}</select></label>
     <label class="field"><span>Budget (₹)</span><input class="inp" name="budget" inputmode="numeric" value="${L?.budget || ''}" placeholder="e.g. 9000000"></label></div>
     ${L ? '' : `<div class="frow"><label class="field"><span>Source</span><select class="inp" name="source">${opts(sources, 'manual')}</select></label><label class="field"><span>Note</span><input class="inp" name="note" maxlength="500"></label></div>`}
     <p class="small muted">A phone number or an email is required. If this person is already a lead, the details are added to that lead instead of creating a duplicate.</p>
@@ -565,6 +600,25 @@ const FORMS = {
       f.reset(); busy(f, false);
       toast('Password changed. You were signed out on your other devices.');
     } catch (e) { busy(f, false); showErr(f, /current/i.test(e.message) ? 'current' : 'password', e.message); }
+  },
+  async prop(f) {
+    clearErr(f);
+    const P = LV.editing, g = k => f[k].value.trim();
+    const price = parsePrice(g('price')), area = g('area').replace(/\D/g, ''), code = codeFrom(g('code'));
+    if (!g('title')) return showErr(f, 'title', 'Enter the project name.');
+    if (!g('location')) return showErr(f, 'location', 'Enter the area, e.g. Kokapet.');
+    if (!(price > 0)) return showErr(f, 'price', 'Enter the starting price, e.g. 2.8 Cr or 95 L.');
+    if (code.length < 2) return showErr(f, 'code', 'Enter a code of at least 2 letters or digits.');
+    const body = { title: g('title'), location: g('location'), city: g('city') || 'Hyderabad', type: f.type.value, bhk: g('bhk') || null, price,
+      areaSqft: area ? Number(area) : null, possession: g('possession') || null, status: f.status.value, code };
+    busy(f, true);
+    try {
+      const saved = P ? await API.patch(`/v1/properties/${P.id}`, body) : await API.post('/v1/properties', body);
+      // Every drop-down, filter and lead page reads LV.props, so the change shows across the CRM at once.
+      LV.props = await API.get('/v1/properties');
+      closeModal(); toast(P ? `${saved.title} updated` : `${saved.title} added`);
+      render();
+    } catch (e) { busy(f, false); showErr(f, /code|exists/i.test(e.message) ? 'code' : /price/i.test(e.message) ? 'price' : 'title', e.message); }
   },
   async member(f) {
     clearErr(f);
@@ -710,6 +764,8 @@ const A = {
   logout: async () => { await API.logout().catch(() => {}); location.hash = ''; showLogin(); },
   forgot: () => showForgot($('#auth input[name=email]')?.value.trim() || ''),
   'to-login': () => showLogin('', $('#auth input[name=email]')?.value.trim() || ''),
+  'add-prop': () => mProperty(),
+  'edit-prop': el => mProperty(LV.props.find(p => p.id === el.dataset.id)),
   'add-member': () => mMember(),
   'edit-member': el => mMember(LV.users.find(u => u.id === el.dataset.id)),
   'pw-link': el => {
@@ -740,6 +796,8 @@ FORMS.key = async f => {
 
 /* ---------- Typing and selects ---------- */
 const IN = {
+  'prop-title': el => { const c = el.form.code; if (c.dataset.auto) c.value = codeFrom(el.value); },
+  'prop-price': el => { const n = parsePrice(el.value), h = $('#prop-price-hint'); if (h) h.textContent = el.value.trim() ? (Number.isFinite(n) && n > 0 ? `= ₹${num(n)} (${inrShort(n)})` : 'Write it like 2.8 Cr, 95 L or 9500000') : 'Type in crore (Cr) or lakh (L)'; },
   'leads-q': el => { LV.leads.q = el.value; resetPaging(); refetchLeads(); },
   'ld-notes': el => { LV.ld.notes = el.value; },
   'ld-date': el => { LV.ld.date = el.value; if (!LV.ld.time) { LV.ld.time = '11:00'; const t = $('[data-in="ld-time"]'); if (t) t.value = '11:00'; } },
@@ -797,7 +855,7 @@ window.addEventListener('resize', closePop);
 /* ---------- Shared with live-appts.js and live-notify.js ---------- */
 window.LIVE = {
   LV, EXT, A, FORMS, IN, CH, PAGES_LIVE, OUT, render, go, fail, ph, opts, empty, badge, callLink, userName, isMgr, ms, fmtPh,
-  openPop, closePop, confirmBox, busy, propOf,
+  openPop, closePop, confirmBox, busy, propOf, propLabel,
   /** Resume the session from the refresh cookie, or ask to sign in. Called by the last script to load. */
   async start() {
     const link = linkInHash();

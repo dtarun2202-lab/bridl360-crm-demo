@@ -199,6 +199,33 @@ describe('lead intake', () => {
   });
 });
 
+describe('properties', () => {
+  it('lets admins and managers add and edit a project, which website enquiries and leads then use', async () => {
+    const { token } = await login(ctx, 'admin');
+    const body = { code: 'lake-view-kollur', title: 'Lake View Residences', location: 'Kollur', type: 'apartment', bhk: '2 & 3 BHK', price: 9_500_000, areaSqft: 1250, possession: 'Mar 2028', status: 'upcoming' };
+    const res = await ctx.app.inject({ method: 'POST', url: '/v1/properties', headers: auth(token), payload: body });
+    expect(res.statusCode).toBe(201);
+    const p = res.json();
+    expect(p).toMatchObject({ code: 'LAKE-VIEW-KOLLUR', title: 'Lake View Residences', city: 'Hyderabad', area_sqft: 1250, status: 'upcoming' });
+
+    expect((await ctx.app.inject({ method: 'POST', url: '/v1/properties', headers: auth(token), payload: body })).statusCode).toBe(409);
+    expect((await ctx.app.inject({ method: 'POST', url: '/v1/properties', headers: auth(token), payload: { ...body, code: 'X', price: -1 } })).statusCode).toBe(400);
+    const sales = await login(ctx, 'kiran');
+    expect((await ctx.app.inject({ method: 'POST', url: '/v1/properties', headers: auth(sales.token), payload: { ...body, code: 'OTHER-ONE' } })).statusCode).toBe(403);
+
+    const edit = await ctx.app.inject({ method: 'PATCH', url: `/v1/properties/${p.id}`, headers: auth(token), payload: { price: 9_900_000, status: 'available' } });
+    expect(edit.json()).toMatchObject({ price: 9_900_000, status: 'available', title: 'Lake View Residences' });
+    const list = await ctx.app.inject({ method: 'GET', url: '/v1/properties', headers: auth(sales.token) });
+    expect(list.json().map((x: { code: string }) => x.code)).toContain('LAKE-VIEW-KOLLUR');
+
+    // A project-page enquiry for it is linked to the new property.
+    await website({ formType: 'project_enquiry', name: 'Kollur Buyer', phone: '9876577001', projectId: 'lake-view-kollur' });
+    await drain(ctx);
+    const lead = await ctx.db.selectFrom('leads').select('property_id').where('phone', '=', '+919876577001').executeTakeFirstOrThrow();
+    expect(lead.property_id).toBe(p.id);
+  });
+});
+
 describe('lead list', () => {
   it('pages through every lead exactly once', async () => {
     const { token } = await login(ctx, 'admin');
