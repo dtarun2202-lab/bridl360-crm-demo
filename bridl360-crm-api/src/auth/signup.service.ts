@@ -62,11 +62,11 @@ export class SignupService {
         await this.mailer.send({
           to: a.email,
           subject: `${b.name} wants to join Bridl360 CRM: code ${code}`,
-          text: `${b.name} asked to join the Bridl360 CRM as a salesperson.\n\nEmail: ${b.email}\nMobile: ${b.phone}\n\nTheir code: ${code}\n\nIf you know this person, give them the code; they type it in to finish joining. It works until ${when} (India time).\nIf you don't know them, ignore this email, or reject the request on the Sales Team page.\n\nSee all requests: ${this.env.APP_URL}/#team`,
-          html: `<p>${esc(b.name)} asked to join the Bridl360 CRM as a salesperson.</p><p>Email: ${esc(b.email)}<br>Mobile: ${esc(b.phone)}</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>If you know this person, give them the code; they type it in to finish joining. It works until ${esc(when)} (India time).<br>If you don't know them, ignore this email, or reject the request on the <a href="${esc(this.env.APP_URL)}/#team">Sales Team page</a>.</p>`,
+          text: `${b.name} asked to join the Bridl360 CRM as a salesperson.\n\nEmail: ${b.email}\nMobile: ${b.phone}\n\nTheir code: ${code}\n\nIf you know this person, give them the code; they type it in to finish joining. It works until ${when} (India time).\nIf you don't know them, ignore this email, or reject it on the Requests page.\n\nSee all requests: ${this.env.APP_URL}/#requests`,
+          html: `<p>${esc(b.name)} asked to join the Bridl360 CRM as a salesperson.</p><p>Email: ${esc(b.email)}<br>Mobile: ${esc(b.phone)}</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>If you know this person, give them the code; they type it in to finish joining. It works until ${esc(when)} (India time).<br>If you don't know them, ignore this email, or reject it on the <a href="${esc(this.env.APP_URL)}/#requests">Requests page</a>.</p>`,
         });
       } catch (err) {
-        // The code is also in the admin's bell and on the Sales Team page, so one failed email doesn't block anyone.
+        // The code is also in the admin's bell and on the Requests page, so one failed email doesn't block anyone.
         this.log.warn(`could not email ${a.email}: ${(err as Error).message}`);
       }
     }

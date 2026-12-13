@@ -278,7 +278,7 @@ Tested in the browser against the test database:
    - `TRUST_PROXY=2` makes the API read the visitor's real address from behind Vercel and Render.
 
 4f. **Sales sign-up with an admin's code: 13 Dec 2026.** See `docs/superpowers/specs/2026-12-13-sales-signup-design.md`.
-   - On the sign-in page, "Request access" lets a salesperson sign up. Every admin gets a 6-digit code by email, in the bell, and under "Waiting to join" on the Sales Team page.
+   - On the sign-in page, "Request access" lets a salesperson sign up. Every admin gets a 6-digit code by email, in the bell, and on the admins-only Requests page.
    - The salesperson enters the code and joins as Sales. The code lasts 24 hours and allows 5 tries. Admins can reject a request.
    - The master account is just an admin account. Real emails need `MAIL_PROVIDER=resend`.
 

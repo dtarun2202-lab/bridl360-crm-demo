@@ -20,7 +20,7 @@ const outBadge = o => o && OUT[o] ? `<span class="b ${OUT[o][4]}">${OUT[o][0]}</
 const ROLE = { admin: 'Admin', manager: 'Sales Manager', sales: 'Sales Executive' };
 const NAV = [
   ['dashboard', 'Dashboard', 'home'], ['leads', 'All Leads', 'users'], ['followups', 'Follow-ups', 'repeat'], ['calendar', 'Calendar', 'cal'],
-  ['properties', 'Properties', 'building'], ['team', 'Sales Team', 'team'], ['channels', 'Lead Channels', 'globe', 'admin'], ['settings', 'Settings', 'sliders'],
+  ['properties', 'Properties', 'building'], ['team', 'Sales Team', 'team'], ['requests', 'Requests', 'mail', 'admin'], ['channels', 'Lead Channels', 'globe', 'admin'], ['settings', 'Settings', 'sliders'],
 ];
 const LOGO = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5" stroke="currentColor" stroke-width="1.75"/><circle cx="12" cy="12" r="4.5" stroke="var(--brand)" stroke-width="1.75"/><path d="M12 2V5.5M12 18.5V22M2 12H5.5M18.5 12H22" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
 
@@ -84,6 +84,7 @@ async function render() {
   const mySeq = ++LV.seq;
   if (changed) $('#main').innerHTML = '<p class="muted">Loading…</p>';
   // Projects added or edited by someone else reach this screen within a minute.
+  if (changed && LV.me.role === 'admin' && Date.now() - (LV.joinAt || 0) > 60_000) refreshJoinCount();
   if (changed && Date.now() - (LV.propsAt || 0) > 60_000) { LV.propsAt = Date.now(); API.get('/v1/properties').then(p => { LV.props = p; }).catch(() => {}); }
   try {
     const html = await PAGES_LIVE[r](param);
@@ -98,7 +99,7 @@ const go = to => { if (location.hash.slice(1) === to) render(); else location.ha
 function renderSide() {
   const active = LV.route === 'lead' ? 'leads' : LV.route;
   $('#side').innerHTML = `<a class="logo" href="#dashboard">${LOGO}<b>Bridl360</b></a>
-  <nav class="nav">${NAV.filter(n => !n[3] || LV.me.role === n[3]).map(([id, label, icon]) => `<a href="#${id}" class="${active === id ? 'on' : ''}">${ic(icon)}<span>${label}</span></a>`).join('')}</nav>
+  <nav class="nav">${NAV.filter(n => !n[3] || LV.me.role === n[3]).map(([id, label, icon]) => `<a href="#${id}" class="${active === id ? 'on' : ''}">${ic(icon)}<span>${label}</span>${id === 'requests' && LV.joinCount ? `<span class="cnt">${LV.joinCount}</span>` : ''}</a>`).join('')}</nav>
   <div class="me">${avatar(LV.me.name)}<div><b>${esc(LV.me.name)}</b><span>${esc(ROLE[LV.me.role])} · <span class="live-dot"></span>Live</span></div></div>`;
   $('.me-top').textContent = initials(LV.me.name);
   $('#bell').innerHTML = EXT.bellHtml ? EXT.bellHtml() : ic('bell');
@@ -423,7 +424,7 @@ async function pProperties() {
   LV.props = await API.get('/v1/properties');
   const can = isMgr();
   return ph('Properties', `${LV.props.length} projects in the catalogue`, can ? `<button class="btn pri" data-act="add-prop">${ic('plus')}Add property</button>` : '') +
-  (LV.props.length ? '' : `<div class="card">${empty('building', 'No properties yet', can ? 'Add your first project with “Add property”.' : 'Your manager adds the projects you sell.')}</div>`) +
+  (LV.props.length ? '' : `<div class="card">${empty('building', can ? 'No properties yet. Add your first project with “Add property”.' : 'No properties yet. Your manager adds the projects you sell.')}</div>`) +
   `<div class="pgrid">${LV.props.map(p => `<article class="card pcard"><div class="pa">${propArt(p)}<span class="b ${p.status === 'sold_out' ? 'b-gray' : /Ready|Immediate/i.test(p.possession || '') ? 'b-green' : 'b-amber'}">${esc(p.status === 'sold_out' ? 'Sold out' : p.possession || PSTATUS[p.status][0])}</span></div>
     <div class="pb"><h3 style="font-size:17px">${esc(p.title)}</h3><div class="small muted" style="display:flex;gap:4px;align-items:center">${ic('pin')}${esc(p.location)}, ${esc(p.city)}</div>
     <div class="price">${inrShort(p.price)}</div><div class="specs"><span>${esc(PTYPE[p.type] || p.type)}</span>${p.bhk ? `<span>${esc(p.bhk)}</span>` : ''}${p.area_sqft ? `<span>${num(p.area_sqft)} sq ft</span>` : ''}<span>Code ${esc(p.code)}</span></div>
@@ -453,10 +454,26 @@ function mProperty(P) {
     <label class="field"><span>Code <i>*</i></span><input class="inp" name="code" value="${v('code')}" maxlength="30" ${P ? '' : 'data-auto="1"'} placeholder="Filled in from the name"><small class="muted">Short reference for forms and portals. For a website project, use its id from the web address, e.g. veranda-kokapet.</small></label>
   </div><div class="dlg-f"><button type="button" class="btn out" data-act="close-modal">Cancel</button><button class="btn pri">${ic('check')}${P ? 'Save changes' : 'Add property'}</button></div></form>`);
 }
+/* ---------- Requests to join (admins only) ---------- */
+async function refreshJoinCount() {
+  LV.joinAt = Date.now();
+  try { const n = (await API.get('/v1/users/signup-requests')).length; if (n !== LV.joinCount) { LV.joinCount = n; renderSide(); } } catch { /* shown next time */ }
+}
+async function pRequests() {
+  if (LV.me.role !== 'admin') { go('dashboard'); return ''; }
+  const waiting = await API.get('/v1/users/signup-requests');
+  LV.joinAt = Date.now();
+  if (waiting.length !== LV.joinCount) { LV.joinCount = waiting.length; renderSide(); }
+  return ph('Requests', 'Salespeople who asked to join from the sign-in page. Give the code only to people you know; they enter it to join as Sales.') +
+  (waiting.length
+    ? `<section class="card join-box"><div class="join-list">${waiting.map(r => `<div class="join-row">${avatar(r.name)}<div class="jw"><b>${esc(r.name)}</b><div class="small muted">${esc(r.email)} · ${fmtPh(r.phone)}</div><div class="small muted">Asked ${ago(ms(r.created_at))}${r.attempts ? ` · ${r.attempts} wrong ${r.attempts === 1 ? 'try' : 'tries'}` : ''}</div></div>
+      <div class="jcode" title="Joining code">${esc(r.code)}</div>
+      <div class="mrow"><button class="btn out sm" data-act="join-copy" data-code="${esc(r.code)}">${ic('copy')}Copy</button><a class="btn out sm" target="_blank" rel="noopener" href="https://wa.me/${esc(r.phone.replace(/\D/g, ''))}?text=${encodeURIComponent(`Hi ${r.name.split(' ')[0]}, your Bridl360 CRM joining code is ${r.code}. Enter it on the sign-in page within 24 hours.`)}">${ic('phone')}WhatsApp</a><button class="btn out sm" data-act="join-reject" data-id="${r.id}" data-name="${esc(r.name)}">Reject</button></div></div>`).join('')}</div></section>`
+    : `<div class="card">${empty('mail', 'No one is waiting. When a salesperson taps “Request access” on the sign-in page, their request and joining code show up here.')}</div>`);
+}
 async function pTeam() {
   const admin = LV.me.role === 'admin';
-  const [users, waiting] = await Promise.all([API.get('/v1/users'), admin ? API.get('/v1/users/signup-requests') : []]);
-  LV.users = users;
+  LV.users = await API.get('/v1/users');
   const card = u => {
     const first = esc(u.name.split(' ')[0]), me = u.id === LV.me.id, invited = !u.password_set_at;
     const acts = [];
@@ -474,11 +491,6 @@ async function pTeam() {
     ${acts.length ? `<div class="mrow">${acts.join('')}</div>` : ''}</article>`;
   };
   return ph('Sales Team', 'New leads from every channel are shared out in turn among people marked “Receives leads”', admin ? `<button class="btn pri" data-act="add-member">${ic('plus')}Add member</button>` : '') +
-  (waiting.length ? `<section class="card join-box"><h3 style="font-size:16px">Waiting to join <span class="b b-amber">${waiting.length}</span></h3>
-    <p class="small muted">These salespeople asked for access. Give the code only to people you know; they enter it to finish joining as Sales.</p>
-    <div class="join-list">${waiting.map(r => `<div class="join-row">${avatar(r.name)}<div class="jw"><b>${esc(r.name)}</b><div class="small muted">${esc(r.email)} · ${fmtPh(r.phone)}</div><div class="small muted">Asked ${ago(ms(r.created_at))}${r.attempts ? ` · ${r.attempts} wrong ${r.attempts === 1 ? 'try' : 'tries'}` : ''}</div></div>
-      <div class="jcode" title="Joining code">${esc(r.code)}</div>
-      <div class="mrow"><button class="btn out sm" data-act="join-copy" data-code="${esc(r.code)}">${ic('copy')}Copy</button><a class="btn out sm" target="_blank" rel="noopener" href="https://wa.me/${esc(r.phone.replace(/\D/g, ''))}?text=${encodeURIComponent(`Hi ${r.name.split(' ')[0]}, your Bridl360 CRM joining code is ${r.code}. Enter it on the sign-in page within 24 hours.`)}">${ic('phone')}WhatsApp</a><button class="btn out sm" data-act="join-reject" data-id="${r.id}" data-name="${esc(r.name)}">Reject</button></div></div>`).join('')}</div></section>` : '') +
   (LV.users.length === 1 && admin ? `<div class="card" style="margin-bottom:18px"><p class="small muted">It's just you so far. Add your sales team: each person gets a link to choose their own password.</p></div>` : '') +
   `<div class="tgrid">${LV.users.map(card).join('')}</div>`;
 }
@@ -546,7 +558,7 @@ async function pSettings() {
       <p class="small muted" style="margin-bottom:14px">The original demo on sample data, including reports and call recording. Those move to the live CRM when their backend is built.</p>
       <a class="btn out" href="?demo#dashboard">${ic('eye')}Open the offline demo</a></section></div>`;
 }
-const PAGES_LIVE = { dashboard: pDashboard, leads: pLeads, lead: pLead, followups: pFollowups, properties: pProperties, team: pTeam, channels: pChannels, settings: pSettings };
+const PAGES_LIVE = { dashboard: pDashboard, leads: pLeads, lead: pLead, followups: pFollowups, properties: pProperties, team: pTeam, requests: pRequests, channels: pChannels, settings: pSettings };
 
 /* ---------- Dialogs ---------- */
 function mLead(L) {

@@ -131,7 +131,7 @@ function openAlert(n) {
   if (!n.read_at) markRead({ ids: [n.id] });
   closePop();
   if (n.appointment_id && /^appointment_(soon|overdue)$/.test(n.kind)) { go('lead-' + n.lead_id); EXT.openAppt?.(n.appointment_id); return; }
-  if (n.kind === 'signup_request') { go('team'); return; }
+  if (n.kind === 'signup_request') { go('requests'); return; }
   if (n.lead_id) go('lead-' + n.lead_id);
 }
 Object.assign(A, {
