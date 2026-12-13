@@ -215,6 +215,11 @@ export class AuthService {
       .execute();
   }
 
+  /** Signs in someone who just proved who they are another way (e.g. an admin's sign-up code). */
+  startSession(user: { id: string; name: string; email: string; role: AuthUser['role'] }, client: Client): Promise<Session> {
+    return this.issue({ id: user.id, role: user.role, name: user.name }, user.email, randomUUID(), client);
+  }
+
   private async issue(user: AuthUser, email: string, familyId: string, client: Client): Promise<Session> {
     const { token, hash } = this.tokens.newRefreshToken();
     const refreshExpiresAt = new Date(Date.now() + this.env.REFRESH_TOKEN_TTL_DAYS * 86_400_000);

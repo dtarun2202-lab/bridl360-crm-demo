@@ -277,4 +277,9 @@ Tested in the browser against the test database:
    - Vercel forwards `/v1`, `/health` and `/config.js` to the API, so the browser sees one address.
    - `TRUST_PROXY=2` makes the API read the visitor's real address from behind Vercel and Render.
 
+4f. **Sales sign-up with an admin's code: 13 Dec 2026.** See `docs/superpowers/specs/2026-12-13-sales-signup-design.md`.
+   - On the sign-in page, "Request access" lets a salesperson sign up. Every admin gets a 6-digit code by email, in the bell, and under "Waiting to join" on the Sales Team page.
+   - The salesperson enters the code and joins as Sales. The code lasts 24 hours and allows 5 tries. Admins can reject a request.
+   - The master account is just an admin account. Real emails need `MAIL_PROVIDER=resend`.
+
 5. Still to build from the roadmap: reports and export, cloud telephony (Path 1), WhatsApp/SMS reminders (needs DLT), and the property website (module A).

@@ -134,7 +134,36 @@ function showLogin(msg, email = '', ok = '') {
       <label class="field" style="margin-top:12px"><span>Password</span><input class="inp" name="password" type="password" autocomplete="current-password" required></label>
       <button class="btn pri block" style="margin-top:18px">Sign in</button>
       <div class="auth-links"><button type="button" class="link" data-act="forgot">Forgot password?</button><a href="?demo" class="link">Offline demo</a></div>
+      <div class="auth-join">${localStorage.getItem(JOIN) ? `Waiting for your joining code? <button type="button" class="link" data-act="to-code">Enter it</button>` : `New salesperson? <button type="button" class="link" data-act="to-signup">Request access</button>`}</div>
     </form>`, email ? 'input[name=password]' : 'input');
+}
+/* ---------- Salespeople ask to join; an admin passes on the code ---------- */
+const JOIN = 'b360-join-email';
+function showSignup(msg = '', v = {}) {
+  authCard(`<form data-form="signup" novalidate>
+      <h1 style="font-size:22px;margin-bottom:4px">Request access</h1>
+      <p class="small muted" style="margin-bottom:18px">For the sales team. Your admin gets a 6-digit code to give you, and you're in once you enter it.</p>
+      ${note('err', msg)}
+      <label class="field"><span>Full name</span><input class="inp" name="name" autocomplete="name" maxlength="120" required value="${esc(v.name || '')}"></label>
+      <label class="field" style="margin-top:12px"><span>Work email</span><input class="inp" name="email" type="email" autocomplete="username" required value="${esc(v.email || '')}"></label>
+      <label class="field" style="margin-top:12px"><span>Mobile</span><input class="inp" name="phone" inputmode="tel" autocomplete="tel" placeholder="98xxx xxxxx" required value="${esc(v.phone || '')}"></label>
+      <label class="field" style="margin-top:12px"><span>Choose a password</span><input class="inp" name="password" type="password" autocomplete="new-password" required></label>
+      <p class="small muted" style="margin-top:6px">At least 10 characters, with a letter and a digit.</p>
+      <label class="field" style="margin-top:12px"><span>Type it again</span><input class="inp" name="confirm" type="password" autocomplete="new-password" required></label>
+      <button class="btn pri block" style="margin-top:18px">Send request</button>
+      <div class="auth-links"><button type="button" class="link" data-act="to-login">${ic('arrowL')} Back to sign in</button></div>
+    </form>`);
+}
+function showCode(email = localStorage.getItem(JOIN) || '', msg = '', ok = '') {
+  authCard(`<form data-form="joincode" novalidate>
+      <h1 style="font-size:22px;margin-bottom:4px">Enter your joining code</h1>
+      <p class="small muted" style="margin-bottom:18px">Your request went to the admins. Ask your admin or manager for the 6-digit code; it works for 24 hours.</p>
+      ${note('err', msg)}${note('ok', ok)}
+      <label class="field"><span>Email you signed up with</span><input class="inp" name="email" type="email" autocomplete="username" required value="${esc(email)}"></label>
+      <label class="field" style="margin-top:12px"><span>6-digit code</span><input class="inp code-inp" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="••••••" required></label>
+      <button class="btn pri block" style="margin-top:18px">Join and sign in</button>
+      <div class="auth-links"><button type="button" class="link" data-act="to-signup">Request a new code</button><button type="button" class="link" data-act="to-login">${ic('arrowL')} Back to sign in</button></div>
+    </form>`, email ? 'input[name=code]' : 'input');
 }
 function showForgot(email = '', msg = '', sent = false) {
   authCard(`<form data-form="forgot" novalidate>
@@ -425,8 +454,9 @@ function mProperty(P) {
   </div><div class="dlg-f"><button type="button" class="btn out" data-act="close-modal">Cancel</button><button class="btn pri">${ic('check')}${P ? 'Save changes' : 'Add property'}</button></div></form>`);
 }
 async function pTeam() {
-  LV.users = await API.get('/v1/users');
   const admin = LV.me.role === 'admin';
+  const [users, waiting] = await Promise.all([API.get('/v1/users'), admin ? API.get('/v1/users/signup-requests') : []]);
+  LV.users = users;
   const card = u => {
     const first = esc(u.name.split(' ')[0]), me = u.id === LV.me.id, invited = !u.password_set_at;
     const acts = [];
@@ -444,6 +474,11 @@ async function pTeam() {
     ${acts.length ? `<div class="mrow">${acts.join('')}</div>` : ''}</article>`;
   };
   return ph('Sales Team', 'New leads from every channel are shared out in turn among people marked “Receives leads”', admin ? `<button class="btn pri" data-act="add-member">${ic('plus')}Add member</button>` : '') +
+  (waiting.length ? `<section class="card join-box"><h3 style="font-size:16px">Waiting to join <span class="b b-amber">${waiting.length}</span></h3>
+    <p class="small muted">These salespeople asked for access. Give the code only to people you know; they enter it to finish joining as Sales.</p>
+    <div class="join-list">${waiting.map(r => `<div class="join-row">${avatar(r.name)}<div class="jw"><b>${esc(r.name)}</b><div class="small muted">${esc(r.email)} · ${fmtPh(r.phone)}</div><div class="small muted">Asked ${ago(ms(r.created_at))}${r.attempts ? ` · ${r.attempts} wrong ${r.attempts === 1 ? 'try' : 'tries'}` : ''}</div></div>
+      <div class="jcode" title="Joining code">${esc(r.code)}</div>
+      <div class="mrow"><button class="btn out sm" data-act="join-copy" data-code="${esc(r.code)}">${ic('copy')}Copy</button><a class="btn out sm" target="_blank" rel="noopener" href="https://wa.me/${esc(r.phone.replace(/\D/g, ''))}?text=${encodeURIComponent(`Hi ${r.name.split(' ')[0]}, your Bridl360 CRM joining code is ${r.code}. Enter it on the sign-in page within 24 hours.`)}">${ic('phone')}WhatsApp</a><button class="btn out sm" data-act="join-reject" data-id="${r.id}" data-name="${esc(r.name)}">Reject</button></div></div>`).join('')}</div></section>` : '') +
   (LV.users.length === 1 && admin ? `<div class="card" style="margin-bottom:18px"><p class="small muted">It's just you so far. Add your sales team: each person gets a link to choose their own password.</p></div>` : '') +
   `<div class="tgrid">${LV.users.map(card).join('')}</div>`;
 }
@@ -561,7 +596,44 @@ const FORMS = {
   async login(f) {
     busy(f, true);
     try { const s = await API.login(f.email.value.trim(), f.password.value); await signedIn(s.user); }
-    catch (e) { showLogin(e.status === 401 ? 'Wrong email or password.' : e.message, f.email.value.trim()); }
+    catch (e) {
+      if (e.body?.code === 'signup_pending') { localStorage.setItem(JOIN, f.email.value.trim().toLowerCase()); return showCode(f.email.value.trim(), e.message); }
+      showLogin(e.status === 401 ? 'Wrong email or password.' : e.message, f.email.value.trim());
+    }
+  },
+  async signup(f) {
+    clearErr(f);
+    const v = { name: f.name.value.trim(), email: f.email.value.trim(), phone: f.phone.value.trim() }, pw = f.password.value;
+    if (!v.name) return showErr(f, 'name', 'Enter your name.');
+    if (!/^\S+@\S+\.\S+$/.test(v.email)) return showErr(f, 'email', 'Enter your work email.');
+    if (v.phone.replace(/\D/g, '').length < 10) return showErr(f, 'phone', 'Enter your mobile number.');
+    const problem = pwProblem(pw);
+    if (problem) return showErr(f, 'password', problem);
+    if (f.confirm.value !== pw) return showErr(f, 'confirm', 'The two passwords are different.');
+    busy(f, true);
+    try {
+      const r = await API.post('/v1/auth/signup', { ...v, password: pw }, { retry: false });
+      localStorage.setItem(JOIN, r.email);
+      showCode(r.email, '', 'Request sent. The admins have your code.');
+    } catch (e) {
+      showSignup(e.status === 429 ? 'Too many requests from here. Wait 15 minutes and try again.' : e.message.replace(/^\w+: /, ''), v);
+    }
+  },
+  async joincode(f) {
+    const email = f.email.value.trim(), code = f.code.value.replace(/\D/g, '');
+    if (!/^\S+@\S+\.\S+$/.test(email)) return showCode(email, 'Enter the email you signed up with.');
+    if (code.length !== 6) return showCode(email, 'The code has 6 digits.');
+    busy(f, true);
+    try {
+      const s = API.useSession(await API.post('/v1/auth/signup/verify', { email, code }, { retry: false }));
+      localStorage.removeItem(JOIN);
+      history.replaceState(null, '', location.pathname + location.search + '#dashboard');
+      await signedIn(s.user);
+      toast(`Welcome to Bridl360, ${s.user.name.split(' ')[0]}`);
+    } catch (e) {
+      if (/request access again|no request/i.test(e.message)) localStorage.removeItem(JOIN);
+      showCode(email, e.status === 429 ? 'Too many tries from here. Wait 15 minutes and try again.' : e.message);
+    }
   },
   async forgot(f) {
     const email = f.email.value.trim();
@@ -764,6 +836,11 @@ const A = {
   logout: async () => { await API.logout().catch(() => {}); location.hash = ''; showLogin(); },
   forgot: () => showForgot($('#auth input[name=email]')?.value.trim() || ''),
   'to-login': () => showLogin('', $('#auth input[name=email]')?.value.trim() || ''),
+  'to-signup': () => showSignup('', { email: $('#auth input[name=email]')?.value.trim() || '' }),
+  'to-code': () => showCode(),
+  'join-copy': async el => { try { await navigator.clipboard.writeText(el.dataset.code); toast('Code copied'); } catch { toast(`Code: ${el.dataset.code}`); } },
+  'join-reject': el => confirmBox({ title: `Reject ${el.dataset.name}?`, body: 'Their request and code are deleted. They can ask again later.', ok: 'Reject', danger: true,
+    onOk: async () => { try { await API.del(`/v1/users/signup-requests/${el.dataset.id}`); toast('Request rejected'); render(); } catch (e) { fail(e); } } }),
   'add-prop': () => mProperty(),
   'edit-prop': el => mProperty(LV.props.find(p => p.id === el.dataset.id)),
   'add-member': () => mMember(),

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Inject, Module, NotFoundException, Param, Patch, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Inject, Module, NotFoundException, Param, Patch, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { KYSELY, type DB } from '../db/db.js';
 import { USER_ROLES } from '../db/schema.js';
@@ -55,6 +55,28 @@ export class UsersController {
   @Get()
   list() {
     return this.db.selectFrom('users').select(PUBLIC_COLUMNS).orderBy('name').execute();
+  }
+
+  /** Salespeople who asked to join and are waiting for their code. */
+  @Roles('admin')
+  @Get('signup-requests')
+  signupRequests() {
+    return this.db
+      .selectFrom('signup_requests')
+      .select(['id', 'name', 'email', 'phone', 'code', 'attempts', 'expires_at', 'created_at'])
+      .where('expires_at', '>', new Date())
+      .orderBy('created_at', 'desc')
+      .execute();
+  }
+
+  @Roles('admin')
+  @Delete('signup-requests/:id')
+  @HttpCode(204)
+  async rejectSignup(@Param('id', { schema: z.uuid() }) id: string, @CurrentUser() me: AuthUser, @Req() req: RequestWithUser) {
+    const r = await this.db.deleteFrom('signup_requests').where('id', '=', id).returning(['email']).executeTakeFirst();
+    if (!r) throw new NotFoundException('This request is no longer waiting.');
+    await this.db.updateTable('notifications').set({ read_at: new Date() }).where('kind', '=', 'signup_request').where('dedupe_key', 'like', `signup:${id}:%`).where('read_at', 'is', null).execute();
+    await this.audit.log({ actorId: me.id, action: 'user.signup_rejected', entity: 'signup_request', entityId: id, ...clientInfo(req), data: { email: r.email } });
   }
 
   @Roles('admin')

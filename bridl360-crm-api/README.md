@@ -104,6 +104,15 @@ verify your domain, and set `MAIL_PROVIDER=resend`, `RESEND_API_KEY`,
 
 The website (bridl.vercel.app) sends its three forms to `POST /v1/ingest/website`; see [`../website-integration/README.md`](../website-integration/README.md) for the ready-made connector and the changes the website needs. `npm run seed` loads the website's ten projects into the property list, with each code set to the website's project id in capitals (`veranda-kokapet` becomes `VERANDA-KOKAPET`), so project-page enquiries are linked to the right project. In production, add the website's address to `CORS_ORIGINS`.
 
+## Salespeople asking to join
+
+- **Request:** on the sign-in page, "Request access" sends name, email, mobile and a password to `POST /v1/auth/signup`. Nothing can sign in yet.
+- **The code:** every active admin gets a 6-digit code by email, in their bell, and under "Waiting to join" on the Sales Team page (`GET /v1/users/signup-requests`).
+- **Joining:** the salesperson enters the code (`POST /v1/auth/signup/verify`). That creates a **Sales** account and signs them in.
+- **Limits:** a code lasts 24 hours and allows 5 tries. Admins can reject a request with `DELETE /v1/users/signup-requests/:id`.
+- **Delivery:** for codes to reach admins' inboxes, set `MAIL_PROVIDER=resend` (see below). Until then they are in the API log, the bell and the Sales Team page.
+  - Without your own domain, Resend only delivers to the email you signed up to Resend with, so sign up with the master admin's address.
+
 ## Call recordings and transcripts
 
 Phones don't let a web page record a call, so the salesperson's phone records it (for example the Google Phone app's call recording) and they attach the file in the CRM after hanging up.

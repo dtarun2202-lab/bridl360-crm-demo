@@ -23,7 +23,7 @@ export type AppointmentType = (typeof APPOINTMENT_TYPES)[number];
 export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 export const NOTIFICATION_KINDS = [
   'appointment_soon', 'appointment_overdue', 'appointment_booked', 'appointment_moved',
-  'appointment_cancelled', 'lead_assigned', 'followup_due',
+  'appointment_cancelled', 'lead_assigned', 'followup_due', 'signup_request',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 export const TRANSCRIPT_STATUSES = ['off', 'pending', 'working', 'done', 'failed'] as const;
@@ -59,6 +59,19 @@ export interface PasswordResetsTable {
   expires_at: Ts;
   used_at: TsNull;
   created_by: string | null;
+  created_at: Generated<Date>;
+}
+
+/** A salesperson's request to join, waiting for the code an admin received. */
+export interface SignupRequestsTable {
+  id: Generated<string>;
+  name: string;
+  email: string;
+  phone: string;
+  password_hash: string;
+  code: string;
+  attempts: Generated<number>;
+  expires_at: Ts;
   created_at: Generated<Date>;
 }
 
@@ -274,6 +287,7 @@ export interface Database {
   users: UsersTable;
   refresh_tokens: RefreshTokensTable;
   password_resets: PasswordResetsTable;
+  signup_requests: SignupRequestsTable;
   properties: PropertiesTable;
   lead_sources: LeadSourcesTable;
   integrations: IntegrationsTable;
