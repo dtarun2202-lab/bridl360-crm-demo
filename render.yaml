@@ -1,0 +1,73 @@
+# Render Blueprint: the Bridl360 CRM API with its database and Redis.
+# In Render: New > Blueprint > pick this repository. Render reads this file and
+# creates everything below; it shows the monthly price of each item before you confirm.
+# The CRM screens themselves are on Vercel (bridl360-crm-demo/vercel.json).
+
+services:
+  - type: web
+    name: bridl360-crm-api
+    runtime: node
+    rootDir: bridl360-crm-api
+    region: singapore            # closest Render region to India
+    plan: starter                # always on; needed for the disk and the start-up migration step
+    buildCommand: npm ci --include=dev && npm run build
+    preDeployCommand: node dist/src/db/migrate.js
+    startCommand: npm run start:all   # API and background worker in one process
+    healthCheckPath: /health
+    disk:
+      name: recordings
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bridl360-db
+          property: connectionString
+      - key: DATABASE_POOL_MAX
+        value: "10"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: bridl360-redis
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEBSITE_FORM_KEY
+        generateValue: true
+      # Requests reach the API through Vercel and then Render's load balancer.
+      - key: TRUST_PROXY
+        value: "2"
+      # The CRM page reaches the API through Vercel on its own address, so it needs no entry here.
+      # Only the public website's forms call the API from another site.
+      - key: CORS_ORIGINS
+        value: https://bridl.vercel.app
+      - key: APP_URL
+        value: https://bridl360-crm.vercel.app
+      - key: RECORDINGS_DIR
+        value: /var/data/recordings
+      - key: MAIL_PROVIDER
+        value: log
+      - key: TRANSCRIBE_PROVIDER
+        value: none
+      - key: OPENAI_API_KEY
+        sync: false
+
+  - type: keyvalue
+    name: bridl360-redis
+    region: singapore
+    plan: free
+    maxmemoryPolicy: noeviction  # the lead queue must never drop jobs
+    ipAllowList: []              # reachable only from the API
+
+databases:
+  - name: bridl360-db
+    region: singapore
+    plan: basic-256mb
+    databaseName: bridl360
+    user: bridl360
+    postgresMajorVersion: "17"
+    ipAllowList: []              # reachable only from the API

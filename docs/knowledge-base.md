@@ -271,4 +271,10 @@ Tested in the browser against the test database:
    - **Across the CRM:** after a save, the property list is reloaded, so drop-downs and filters show the change at once. Other people's screens refresh the list within a minute.
    - **Phone check:** checked every page and dialog at 360, 375 and 768 px wide. Nothing ran off the screen.
 
+4e. **Online: 13 Dec 2026.** The CRM screens run on Vercel and the API runs on Render. See `docs/deploy.md`.
+   - `render.yaml` creates the API, Postgres and Redis.
+   - The API and worker run in one process (`npm run start:all`).
+   - Vercel forwards `/v1`, `/health` and `/config.js` to the API, so the browser sees one address.
+   - `TRUST_PROXY=2` makes the API read the visitor's real address from behind Vercel and Render.
+
 5. Still to build from the roadmap: reports and export, cloud telephony (Path 1), WhatsApp/SMS reminders (needs DLT), and the property website (module A).
