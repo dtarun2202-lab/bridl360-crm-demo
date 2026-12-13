@@ -609,3 +609,15 @@ select.inp.cal-who { width: auto; height: 36px; font-size: 14px; }
 .ac-f { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
 .ac-f textarea { min-height: 72px; }
 .dlg.ac .rec-pick { max-width: none; margin-top: 14px; }
+
+/* Sign-up requests */
+.auth-join { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); text-align: center; font-size: 14px; color: var(--muted); }
+.code-inp { font-size: 24px; letter-spacing: 8px; text-align: center; font-variant-numeric: tabular-nums; }
+.join-box { margin-bottom: 18px; border-color: var(--brand-100); }
+.join-box h3 { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+.join-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.join-row { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 14px; }
+.join-row .jw { min-width: 0; overflow-wrap: anywhere; }
+.join-row .jcode { font: 700 22px/1 var(--font-display); letter-spacing: 4px; color: var(--brand); background: var(--brand-50); padding: 8px 12px; border-radius: 10px; font-variant-numeric: tabular-nums; }
+.join-row .mrow { grid-column: 1 / -1; margin-top: 0; }
+@media (max-width: 520px) { .join-row { grid-template-columns: auto 1fr; } .join-row .jcode { grid-column: 1 / -1; text-align: center; } }

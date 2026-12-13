@@ -70,6 +70,7 @@ class IngestWorker implements OnApplicationBootstrap, OnApplicationShutdown {
       await pruneNotifications(this.db);
       await sql`select ensure_monthly_partitions(t, date_trunc('month', now())::date, 6)
                 from unnest(array['inbound_events', 'activities', 'audit_log']) as t`.execute(this.db);
+      await this.db.deleteFrom('signup_requests').where('expires_at', '<', new Date()).execute();
       await this.db.deleteFrom('inbound_dedupe').where('created_at', '<', new Date(Date.now() - 90 * 86_400_000)).execute();
     });
     this.logger.log('worker started');

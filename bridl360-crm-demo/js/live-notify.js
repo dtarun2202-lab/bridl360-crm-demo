@@ -16,7 +16,7 @@ const N = { on: false, items: [], unread: 0, lastId: 0, timer: null };
 const KIND = {
   appointment_soon: ['clock', '#fff4e5', '#c2570c'], appointment_overdue: ['alert', '#fef1f1', '#c02626'],
   appointment_booked: ['calCheck', '#e6f7ec', '#17803d'], appointment_moved: ['clock', '#eef4ff', '#2f5bd3'],
-  appointment_cancelled: ['x', '#f2f3f5', '#596070'], lead_assigned: ['users', '#f1ecff', '#6d28d9'], followup_due: ['phone', '#fef1f1', '#c02626'],
+  appointment_cancelled: ['x', '#f2f3f5', '#596070'], lead_assigned: ['users', '#f1ecff', '#6d28d9'], followup_due: ['phone', '#fef1f1', '#c02626'], signup_request: ['users', '#eef2fa', '#103492'],
 };
 
 /* ---------- Which tab polls ---------- */
@@ -131,6 +131,7 @@ function openAlert(n) {
   if (!n.read_at) markRead({ ids: [n.id] });
   closePop();
   if (n.appointment_id && /^appointment_(soon|overdue)$/.test(n.kind)) { go('lead-' + n.lead_id); EXT.openAppt?.(n.appointment_id); return; }
+  if (n.kind === 'signup_request') { go('team'); return; }
   if (n.lead_id) go('lead-' + n.lead_id);
 }
 Object.assign(A, {
