@@ -213,7 +213,8 @@ async function pDashboard() {
     ${due.items.length ? due.items.map(l => { const t = ms(l.next_action_at), over = t < now; return `<div class="task"><span class="t ${over ? 'over' : ''}">${over ? 'Overdue<br>' + dayLabel(t) : fmtTime(t)}</span><div><div class="nm" data-act="open-lead" data-id="${l.id}">${esc(l.name)}</div><div class="small muted">${esc(l.property_title || 'No property yet')} · ${outBadge(l.last_outcome)}</div></div>${callLink(l)}</div>`; }).join('') : empty('checkCircle', 'No calls due today. Nice work.')}
   </section>`;
 }
-const callLink = (l, label = 'Call', cls = 'out sm') => l.phone ? `<a class="btn ${cls}" href="tel:${esc(l.phone)}">${ic('phone')}${label}</a>` : '';
+// data-dial lets live-rec.js ask for the call result and recording when the salesperson comes back after the call.
+const callLink = (l, label = 'Call', cls = 'out sm') => l.phone ? `<a class="btn ${cls}" href="tel:${esc(l.phone)}"${l.id ? ` data-dial="${l.id}" data-name="${esc(l.name)}"` : ''}>${ic('phone')}${label}</a>` : '';
 
 /* ---------- All leads ---------- */
 function leadQuery() {
@@ -795,7 +796,7 @@ window.addEventListener('resize', closePop);
 
 /* ---------- Shared with live-appts.js and live-notify.js ---------- */
 window.LIVE = {
-  LV, EXT, A, FORMS, IN, CH, PAGES_LIVE, render, go, fail, ph, opts, empty, badge, callLink, userName, isMgr, ms, fmtPh,
+  LV, EXT, A, FORMS, IN, CH, PAGES_LIVE, OUT, render, go, fail, ph, opts, empty, badge, callLink, userName, isMgr, ms, fmtPh,
   openPop, closePop, confirmBox, busy, propOf,
   /** Resume the session from the refresh cookie, or ask to sign in. Called by the last script to load. */
   async start() {

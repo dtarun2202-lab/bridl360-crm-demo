@@ -246,6 +246,7 @@ Tested in the browser against the test database:
    - **API:** `PUT/GET/DELETE /v1/calls/:id/recording`, `GET …/audio`, `POST …/transcribe`.
    - **Storage:** table `call_recordings` (migration 0005). Files are kept in `RECORDINGS_DIR`, which must be backed up with the database.
    - **Transcripts:** made by the worker. **They're off until `TRANSCRIBE_PROVIDER=openai` and `OPENAI_API_KEY` are set.** The OpenAI service is built in; Sarvam (better for Telugu and Hindi) can be added through the `Transcriber` interface once the call language is decided.
+   - **After-call pop-up:** tapping Call remembers the lead. When the salesperson returns to the CRM after the call (or reopens it), a pop-up asks for the result and the recording file. MP4 files are accepted, sent as audio/mp4. "Later" closes it; the call can still be logged on the lead page.
    - **Not done:** deleting recordings after 12 months; iPhone uploads (iPhones save call recordings in the Notes app).
 4c. **Website connection and new look: 13 Dec 2026.**
    - **Website:** https://bridl.vercel.app (React on Vercel). It has three lead forms, and none of them sent data anywhere:

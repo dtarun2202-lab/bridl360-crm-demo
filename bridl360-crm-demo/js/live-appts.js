@@ -90,7 +90,7 @@ function agenda(list, day) {
 /* ---------- One appointment ---------- */
 function mAppt(a) {
   const T = TYPE[a.type], t = ms(a.scheduled_at), open = a.status === 'scheduled' || a.status === 'missed';
-  const L = { name: a.lead_name, phone: a.lead_phone };
+  const L = { id: a.lead_id, name: a.lead_name, phone: a.lead_phone };
   openModal(`${head(`${T.label} · ${esc(a.lead_name)}`)}<div class="dlg-b fcol">
     <div class="appt-when">${ic(T.icon)}<div><b>${fmtWhen(t)}</b><div class="small muted">${fmtDate(t)}${a.property_title ? ' · ' + esc(a.property_title) : ''}</div></div>${stBadge(a.status)}</div>
     <div class="kv">

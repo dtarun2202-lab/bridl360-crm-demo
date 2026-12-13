@@ -600,3 +600,12 @@ select.inp.cal-who { width: auto; height: 36px; font-size: 14px; }
   #toasts { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); }
   .toast { width: 100%; }
 }
+
+/* After-call pop-up: result + the phone's recording */
+.ac-up { display: flex; width: 100%; align-items: center; gap: 12px; margin-top: 14px; padding: 14px 16px; border-radius: 14px; font-size: 14px; }
+.ac-up > .ic { width: 22px; height: 22px; }
+.ac-up span { display: flex; flex-direction: column; gap: 2px; }
+.ac-up small { font-weight: 500; color: var(--ink2); font-size: 12.5px; }
+.ac-f { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+.ac-f textarea { min-height: 72px; }
+.dlg.ac .rec-pick { max-width: none; margin-top: 14px; }

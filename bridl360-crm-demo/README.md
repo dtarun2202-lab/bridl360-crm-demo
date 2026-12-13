@@ -28,7 +28,7 @@ What live mode covers:
   - Full history: every channel the person came from, calls, notes and changes.
 - **Simulate website enquiry.** Sends a real form submission through the intake. It is stored, queued, processed by the worker and assigned round-robin. Reusing a phone number merges it into the existing lead.
 - **Sales Team.** Admins add members (each gets an invitation link), edit name, phone, role and "receives leads", send password-reset links, and deactivate or reactivate accounts.
-- **Call recordings.** After a call, attach the phone's recording in the call form or on any call in the Calls tab. Play it at 1×, 1.5× or 2×, download it, and read the transcript; clicking a line jumps the audio there.
+- **Call recordings.** Tap **Call** in the CRM; when you come back after hanging up, a pop-up asks how the call went and for the phone's recording (mp4, m4a, amr, mp3 and more, from Downloads or the phone's Recordings folder). You can also attach a recording in the call form or on any call in the Calls tab. Play it at 1×, 1.5× or 2×, download it, and read the transcript; clicking a line jumps the audio there.
 - **Follow-ups** and **Properties**.
 - **Lead Channels** (admin only). Recent incoming messages and their results, retrying failed ones, and creating API keys for portals and other apps.
 
